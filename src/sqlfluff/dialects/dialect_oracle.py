@@ -1361,6 +1361,7 @@ class AlterTableMoveClauseSegment(BaseSegment):
             # Index-organized table storage
             Ref("OracleIndexOrganizedStorageOptionGrammar"),
             # Partition options and index maintenance
+            OneOf("INTERNAL", "EXTERNAL"),
             Sequence("INDEXING", OneOf("ON", "OFF")),
             Sequence("READ", OneOf("ONLY", "WRITE")),
             Sequence("INVALIDATE", "GLOBAL", "INDEXES"),
