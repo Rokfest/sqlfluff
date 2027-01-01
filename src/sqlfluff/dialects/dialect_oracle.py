@@ -4935,11 +4935,7 @@ class FetchStatementSegment(BaseSegment):
             Ref("IntoClauseSegment"),
             Sequence(
                 Ref("BulkCollectIntoClauseSegment"),
-                Sequence(
-                    "LIMIT",
-                    OneOf(Ref("NumericLiteralSegment"), Ref("SingleIdentifierGrammar")),
-                    optional=True,
-                ),
+                Sequence("LIMIT", Ref("ExpressionSegment"), optional=True),
             ),
         ),
     )
