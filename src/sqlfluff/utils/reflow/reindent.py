@@ -22,8 +22,8 @@ from sqlfluff.utils.reflow.elements import (
     IndentStats,
     ReflowBlock,
     ReflowPoint,
-    _indent_description,
     ReflowSequenceType,
+    _indent_description,
 )
 from sqlfluff.utils.reflow.helpers import fixes_from_results
 from sqlfluff.utils.reflow.rebreak import _RebreakSpan, identify_rebreak_spans
