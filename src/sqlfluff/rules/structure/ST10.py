@@ -74,12 +74,28 @@ class Rule_ST10(BaseRule):
         # https://docs.databricks.com/aws/en/sql/language-manual/functions/random
         # https://docs.databricks.com/aws/en/sql/language-manual/functions/randn
         # https://docs.databricks.com/aws/en/sql/language-manual/functions/uuid
-        "databricks": {"RAND": {0}, "RANDOM": {0}, "RANDN": {0}, "UUID": None},
+        # https://docs.databricks.com/aws/en/sql/language-manual/functions/randstr
+        # https://docs.databricks.com/aws/en/sql/language-manual/functions/uniform
+        "databricks": {
+            "RAND": {0},
+            "RANDOM": {0},
+            "RANDN": {0},
+            "RANDSTR": {1},
+            "UNIFORM": {2},
+            "UUID": None,
+        },
         # https://public.dhe.ibm.com/ps/products/db2/info/vr7/html/db2s0/sqls0481.htm
         "db2": {"RAND": {0}},
         # RANDOM(seed) is repeatable; RANDOM(a, b) is not.
         # https://doris.apache.org/docs/3.x/sql-manual/sql-functions/scalar-functions/numeric-functions/random/
-        "doris": {"RAND": {0, 2}, "RANDOM": {0, 2}},
+        # https://doris.apache.org/docs/3.x/sql-manual/sql-functions/scalar-functions/string-functions/uuid/
+        # https://doris.apache.org/docs/3.x/sql-manual/sql-functions/scalar-functions/string-functions/random_bytes/
+        "doris": {
+            "RAND": {0, 2},
+            "RANDOM": {0, 2},
+            "RANDOM_BYTES": None,
+            "UUID": None,
+        },
         # https://duckdb.org/docs/stable/sql/functions/numeric
         # https://duckdb.org/docs/stable/sql/functions/utility
         "duckdb": {
@@ -87,6 +103,7 @@ class Rule_ST10(BaseRule):
             "GEN_RANDOM_UUID": None,
             "UUID": None,
             "UUIDV4": None,
+            "UUIDV7": None,
         },
         # https://docs.exasol.com/db/latest/sql_references/functions/alphabeticallistfunctions/random.htm
         "exasol": {"RAND": None, "RANDOM": None},
@@ -113,7 +130,13 @@ class Rule_ST10(BaseRule):
         },
         # https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-RANDOM-TABLE
         # https://www.postgresql.org/docs/current/functions-uuid.html
-        "postgres": {"RANDOM": None, "GEN_RANDOM_UUID": None, "UUIDV4": None},
+        "postgres": {
+            "RANDOM": None,
+            "RANDOM_NORMAL": None,
+            "GEN_RANDOM_UUID": None,
+            "UUIDV4": None,
+            "UUIDV7": None,
+        },
         # https://docs.aws.amazon.com/redshift/latest/dg/r_RANDOM.html
         "redshift": {"RANDOM": None},
         # https://docs.snowflake.com/en/sql-reference/functions/random
@@ -121,11 +144,21 @@ class Rule_ST10(BaseRule):
         "snowflake": {"RANDOM": {0}, "UUID_STRING": {0}},
         # https://spark.apache.org/docs/latest/api/sql/math-functions/
         # https://spark.apache.org/docs/latest/api/sql/misc-functions/
-        "sparksql": {"RAND": {0}, "RANDOM": {0}, "RANDN": {0}, "UUID": None},
+        # https://spark.apache.org/docs/latest/api/sql/string-functions/
+        "sparksql": {
+            "RAND": {0},
+            "RANDOM": {0},
+            "RANDN": {0},
+            "RANDSTR": {1},
+            "UNIFORM": {2},
+            "UUID": None,
+        },
         # https://www.sqlite.org/lang_corefunc.html#random
         "sqlite": {"RANDOM": None, "RANDOMBLOB": None},
         # https://docs.starrocks.io/docs/sql-reference/sql-functions/math-functions/rand/
-        "starrocks": {"RAND": None, "RANDOM": None},
+        # https://docs.starrocks.io/docs/sql-reference/sql-functions/utility-functions/uuid/
+        # https://docs.starrocks.io/docs/sql-reference/sql-functions/utility-functions/uuid_numeric/
+        "starrocks": {"RAND": None, "RANDOM": None, "UUID": None, "UUID_NUMERIC": None},
         # https://trino.io/docs/current/functions/math.html#random-functions
         # https://trino.io/docs/current/functions/uuid.html
         "trino": {"RAND": None, "RANDOM": None, "UUID": None},

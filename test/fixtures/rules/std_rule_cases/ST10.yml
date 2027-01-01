@@ -287,6 +287,9 @@ test_fail_deterministic_functions_sqlite:
 
 test_pass_random_comparisons_postgres:
   pass_str: |
+    SELECT random_normal() = random_normal();
+    SELECT random_normal(0.0, 1.0) = random_normal(0.0, 1.0);
+    SELECT uuidv7() = uuidv7();
     SELECT * FROM my_table WHERE random() = random();
     SELECT random(1, 6) = random(1, 6);
     SELECT gen_random_uuid() = gen_random_uuid();
@@ -332,6 +335,8 @@ test_pass_random_comparisons_bigquery:
 
 test_pass_random_comparisons_databricks:
   pass_str: |
+    SELECT randstr(10) = randstr(10);
+    SELECT uniform(10, 20) = uniform(10, 20);
     SELECT rand() = rand();
     SELECT random() = random();
     SELECT randn() = randn();
@@ -349,6 +354,8 @@ test_pass_random_comparisons_db2:
 
 test_pass_random_comparisons_doris:
   pass_str: |
+    SELECT uuid() = uuid();
+    SELECT random_bytes(7) = random_bytes(7);
     SELECT rand() = rand();
     SELECT random(1, 10) = random(1, 10);
   configs:
@@ -357,6 +364,7 @@ test_pass_random_comparisons_doris:
 
 test_pass_random_comparisons_duckdb:
   pass_str: |
+    SELECT uuidv7() = uuidv7();
     SELECT random() = random();
     SELECT gen_random_uuid() = gen_random_uuid();
     SELECT uuid() = uuid();
@@ -425,6 +433,8 @@ test_pass_random_comparisons_snowflake:
 
 test_pass_random_comparisons_sparksql:
   pass_str: |
+    SELECT randstr(10) = randstr(10);
+    SELECT uniform(10, 20) = uniform(10, 20);
     SELECT rand() = rand();
     SELECT random() = random();
     SELECT randn() = randn();
@@ -435,6 +445,8 @@ test_pass_random_comparisons_sparksql:
 
 test_pass_random_comparisons_starrocks:
   pass_str: |
+    SELECT uuid() = uuid();
+    SELECT uuid_numeric() = uuid_numeric();
     SELECT rand() = rand();
     SELECT random(3) = random(3);
   configs:
@@ -548,3 +560,31 @@ test_fail_deterministic_functions_oracle:
   configs:
     core:
       dialect: oracle
+
+test_fail_databricks_seeded_randstr:
+  fail_str: |
+    SELECT randstr(10, 0) = randstr(10, 0);
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_databricks_seeded_uniform:
+  fail_str: |
+    SELECT uniform(10, 20, 0) = uniform(10, 20, 0);
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_sparksql_seeded_randstr:
+  fail_str: |
+    SELECT randstr(10, 0) = randstr(10, 0);
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_sparksql_seeded_uniform:
+  fail_str: |
+    SELECT uniform(10, 20, 0) = uniform(10, 20, 0);
+  configs:
+    core:
+      dialect: sparksql
