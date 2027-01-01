@@ -1306,8 +1306,7 @@ fn convert_newlines_to_spaces(
         // `_follows_inline_comment`: removing the line break which ends an
         // inline comment would pull the following code into the comment.
         // Templated files never get here, so the previous block is enough.
-        if i
-            .checked_sub(1)
+        if i.checked_sub(1)
             .and_then(|prev| seq.block(prev))
             .is_some_and(|block| {
                 arena.is_type(block.segment, "comment")
