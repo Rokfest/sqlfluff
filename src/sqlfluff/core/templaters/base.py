@@ -544,7 +544,8 @@ class TemplatedFile:
         For example the body of a macro, or of a loop which never runs. A
         line counts if the line break before it is inside the block, so the
         opening line (which starts in rendered code) is not included. Nor is a
-        line with anything else on it which does render.
+        line which has code that renders, and only block tags or whitespace
+        before that code.
 
         Yields:
             The line number, the start position in the source and the text of
@@ -578,14 +579,24 @@ class TemplatedFile:
                         if line_end == -1:
                             line_end = len(source)
                         # Only the last line of a gap can reach rendered code.
-                        shares_line = False
+                        code_start = None
                         for later_start, later_stop in rendered[idx:]:
                             if later_start >= line_end:
                                 break
                             if source[later_start : min(later_stop, line_end)].strip():
-                                shares_line = True
+                                code_start = later_start
                                 break
-                        if not shares_line:
+                        # The rule doesn't measure text before that code which
+                        # didn't render, so such a line still counts.
+                        if code_start is None or any(
+                            source[
+                                max(rfs.source_idx, line_start) : min(
+                                    rfs.end_source_idx(), code_start
+                                )
+                            ].strip()
+                            and not rfs.slice_type.startswith("block")
+                            for rfs in inside
+                        ):
                             yield (
                                 self.get_line_pos_of_char_pos(line_start)[0],
                                 line_start,
