@@ -136,26 +136,11 @@ duckdb_dialect.sets("unreserved_keywords").difference_update(
     ["DESCRIBE", "QUALIFY", "SHOW"]
 )
 
-# DuckDB's `type_function` keywords that aren't in `reserved_keywords`. Like the
-# reserved ones, DuckDB can't take them unquoted as a column or table name. See
-# `duckdb_keywords()`. `COLLATION` and the reserved `TABLE` come from PostgreSQL.
+# Keywords outside `reserved_keywords` that DuckDB 2.0.1 can't take unquoted as
+# a column or table name. `COLLATION` and the reserved `TABLE` come from
+# PostgreSQL.
 duckdb_dialect.sets("quoted_only_keywords").update(
-    [
-        "ANTI",
-        "ASOF",
-        "AT",
-        "BY",
-        "COLUMNS",
-        "GENERATED",
-        "GLOB",
-        "MAP",
-        "POSITIONAL",
-        "SEMI",
-        "STRUCT",
-        "TRY_CAST",
-        "TUPLE",
-        "UNPACK",
-    ]
+    ["ANTI", "ASOF", "AT", "BY", "GLOB", "POSITIONAL", "SEMI", "UNPACK"]
 )
 
 # Add plural datetime units for interval expressions

@@ -1196,9 +1196,8 @@ test_pass_duckdb_reserved_names_remain_quoted:
   # DuckDB can't take these unquoted as the name of a column or table.
   pass_str: |
     SELECT
-        "anti", "asof", "at", "by", "collation", "columns", "generated",
-        "glob", "map", "positional", "semi", "struct", "table", "try_cast",
-        "tuple", "unpack"
+        "anti", "asof", "at", "by", "collation", "glob", "positional",
+        "semi", "table", "unpack"
     FROM "table"
   configs:
     core:
