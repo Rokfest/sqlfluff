@@ -77,6 +77,21 @@ class Rule_RF04(BaseRule):
         ):
             return LintResult(memory=context.memory)
 
+        # In Oracle, a column name in CREATE TABLE is not an alias, so only
+        # the "all" policy applies to it.
+        policy = (
+            self.quoted_identifiers_policy  # type: ignore
+            if context.segment.is_type("quoted_identifier")
+            else self.unquoted_identifiers_policy  # type: ignore
+        )
+        if (
+            policy != "all"
+            and context.dialect.name == "oracle"
+            and context.parent_stack[-1].is_type("column_definition")
+            and any(p.is_type("create_table_statement") for p in context.parent_stack)
+        ):
+            return None
+
         if (
             (
                 context.segment.is_type("naked_identifier")
