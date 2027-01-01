@@ -606,9 +606,10 @@ fn find_hanging_case_heads(
             continue;
         };
         // The body must be indented from the `THEN` by an implicit indent.
-        if (head_idx + 1..=point_idx).step_by(2).any(|i| {
-            seq.point(i).is_some_and(|p| !p.implicit_indents.is_empty())
-        }) {
+        if (head_idx + 1..=point_idx)
+            .step_by(2)
+            .any(|i| seq.point(i).is_some_and(|p| !p.implicit_indents.is_empty()))
+        {
             hanging_case_points.insert(case_point_idx);
             hanging_then_points.extend(thens.iter().map(|i| i - 1));
         }
