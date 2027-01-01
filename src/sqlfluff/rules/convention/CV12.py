@@ -74,7 +74,11 @@ class Rule_CV12(BaseRule):
             return
 
         where_clause = maybe_where_clause
-        where_clause_simplifable = self._is_where_clause_simplifable(where_clause)
+        # Moving or dropping parts of a WHERE clause which holds a comment can
+        # lose the comment, or leave code behind it, so only report those.
+        where_clause_simplifable = self._is_where_clause_simplifable(
+            where_clause
+        ) and not any(where_clause.recursive_crawl("comment"))
 
         if where_clause_simplifable:
             expr = where_clause.get_child("expression")
@@ -216,14 +220,7 @@ class Rule_CV12(BaseRule):
                                 BinaryOperatorSegment("AND")
                             )
 
-                    while join_clause_fix_segments and join_clause_fix_segments[
-                        0
-                    ].is_type("whitespace", "binary_operator"):
-                        join_clause_fix_segments.popleft()
-                    while join_clause_fix_segments and join_clause_fix_segments[
-                        -1
-                    ].is_type("whitespace", "binary_operator"):
-                        join_clause_fix_segments.pop()
+                    self._trim_condition_ends(join_clause_fix_segments)
 
                     join_on_expression = ExpressionSegment(
                         tuple(join_clause_fix_segments),
@@ -266,14 +263,7 @@ class Rule_CV12(BaseRule):
                 where_clause_fix_segments.extend(subexpr_segments)
                 where_clause_fix_segments.append(BinaryOperatorSegment("AND"))
 
-        while where_clause_fix_segments and where_clause_fix_segments[0].is_type(
-            "whitespace", "binary_operator"
-        ):
-            where_clause_fix_segments.popleft()
-        while where_clause_fix_segments and where_clause_fix_segments[-1].is_type(
-            "whitespace", "binary_operator"
-        ):
-            where_clause_fix_segments.pop()
+        self._trim_condition_ends(where_clause_fix_segments)
 
         if where_clause_fix_segments:
             where_clause_expr = where_clause.get_child("expression")
@@ -292,11 +282,26 @@ class Rule_CV12(BaseRule):
             # follow it, so locate it rather than assume its position.
             where_idx = select_statement.segments.index(where_clause)
             fixes = [LintFix.delete(where_clause)]
-            if where_idx and select_statement.segments[where_idx - 1].is_type(
-                "whitespace", "newline"
+            # A newline which ends a comment has to stay, otherwise whatever
+            # follows the WHERE clause becomes part of that comment.
+            if (
+                where_idx
+                and select_statement.segments[where_idx - 1].is_type(
+                    "whitespace", "newline"
+                )
+                and not select_statement.segments[where_idx - 2].is_type("comment")
             ):
                 fixes.append(LintFix.delete(select_statement.segments[where_idx - 1]))
             yield LintResult(anchor=where_clause, fixes=fixes)
+
+    @staticmethod
+    def _trim_condition_ends(segments: Deque[BaseSegment]) -> None:
+        """Strip layout and operators from both ends of the joined conditions."""
+        trimmed_types = ("whitespace", "newline", "binary_operator")
+        while segments and segments[0].is_type(*trimmed_types):
+            segments.popleft()
+        while segments and segments[-1].is_type(*trimmed_types):
+            segments.pop()
 
     @staticmethod
     def _get_from_expression_element_alias(from_expr_element: BaseSegment) -> str:
