@@ -85,6 +85,50 @@ oracle_dialect.sets("bare_functions").update(
     ]
 )
 
+# Words which start a clause right after `USING INDEX`, so an index with one of
+# these names needs its quotes there: `USING INDEX "LOCAL"` names an index, but
+# `USING INDEX LOCAL` asks for a partitioned one.
+oracle_dialect.sets("using_index_keywords").update(
+    [
+        # Partitioning
+        "GLOBAL",
+        "LOCAL",
+        # Index attributes
+        "COMPRESS",
+        "COMPUTE",
+        "INITRANS",
+        "INVISIBLE",
+        "LOGGING",
+        "MAXTRANS",
+        "NOCOMPRESS",
+        "NOLOGGING",
+        "NOPARALLEL",
+        "NOSORT",
+        "ONLINE",
+        "PARALLEL",
+        "PCTFREE",
+        "PCTUSED",
+        "REVERSE",
+        "SORT",
+        "STORAGE",
+        "TABLESPACE",
+        "UNUSABLE",
+        "USABLE",
+        "VISIBLE",
+        # Constraint state, which can follow a bare `USING INDEX`
+        "DEFERRABLE",
+        "DISABLE",
+        "ENABLE",
+        "EXCEPTIONS",
+        "INITIALLY",
+        "NORELY",
+        "NOT",
+        "NOVALIDATE",
+        "RELY",
+        "VALIDATE",
+    ]
+)
+
 
 oracle_dialect.patch_lexer_matchers(
     [

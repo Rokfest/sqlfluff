@@ -946,6 +946,54 @@ test_fail_oracle_redundant_quoted_alias:
     core:
       dialect: oracle
 
+test_pass_oracle_using_index_name_local_or_global:
+  # Without the quotes, these words ask for a partitioned or global index
+  # rather than naming one.
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk_local PRIMARY KEY (id) USING INDEX "LOCAL";
+    ALTER TABLE t ADD CONSTRAINT pk_global PRIMARY KEY (id) USING INDEX "GLOBAL";
+    ALTER TABLE t ADD CONSTRAINT uq_local UNIQUE (id) USING INDEX "LOCAL";
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX "LOCAL");
+    CREATE TABLE t (id NUMBER UNIQUE USING INDEX "GLOBAL");
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_oracle_using_index_name_local_any_case:
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX "local";
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.quoting:
+        case_sensitive: false
+
+test_pass_oracle_using_index_name_clause_keyword:
+  # Other words which start a clause there.
+  pass_str: |
+    ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX "TABLESPACE";
+    ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX "NOSORT";
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX "NOPARALLEL");
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_using_index_ordinary_or_qualified_name:
+  fail_str: |
+    ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX "PK_IDX";
+    ALTER TABLE t ADD CONSTRAINT uq UNIQUE (id) USING INDEX s."LOCAL";
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX s."GLOBAL");
+    CREATE TABLE t (id NUMBER UNIQUE USING INDEX "PK_IDX");
+  fix_str: |
+    ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX PK_IDX;
+    ALTER TABLE t ADD CONSTRAINT uq UNIQUE (id) USING INDEX s.LOCAL;
+    CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX s.GLOBAL);
+    CREATE TABLE t (id NUMBER UNIQUE USING INDEX PK_IDX);
+  configs:
+    core:
+      dialect: oracle
+
 test_fix_mysql_quoted_qualified_function_name:
   fail_str: |
     SELECT `app`.`my_func`(1) FROM t;
