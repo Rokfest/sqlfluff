@@ -17,7 +17,7 @@ from typing import (
 from sqlfluff.core.config import FluffConfig
 from sqlfluff.core.errors import SQLFluffSkipFile, SQLFluffUserError, SQLTemplaterError
 from sqlfluff.core.formatter import FormatterInterface
-from sqlfluff.core.helpers.slice import zero_slice
+from sqlfluff.core.helpers.slice import slice_length, zero_slice
 
 # Instantiate the templater logger
 templater_logger = logging.getLogger("sqlfluff.templater")
@@ -537,6 +537,52 @@ class TemplatedFile:
             if elem.is_source_only_slice():
                 ret_buff.append(elem)
         return ret_buff
+
+    def unrendered_lines(self) -> Iterator[tuple[int, int, str]]:
+        """Find the source lines inside multi-line blocks which don't render.
+
+        For example the body of a macro, or of a loop which never runs. A
+        line counts if the line break before it is inside the block, so the
+        opening line (which starts in rendered code) is not included.
+
+        Yields:
+            The line number, the start position in the source and the text of
+            each line (without its newline).
+        """
+        source = self.source_str
+        rendered = sorted(
+            (tfs.source_slice.start, tfs.source_slice.stop)
+            for tfs in self.sliced_file
+            if slice_length(tfs.templated_slice)
+        )
+        gap_start = 0
+        for start, stop in rendered + [(len(source), len(source))]:
+            # Only a gap with a line starting inside it is of interest.
+            newline = source.find("\n", gap_start, max(gap_start, start - 1))
+            if newline != -1:
+                inside = self.raw_sliced[
+                    bisect_left(self._raw_slice_starts, gap_start) : bisect_left(
+                        self._raw_slice_starts, start
+                    )
+                ]
+                types = {rfs.slice_type for rfs in inside if rfs.raw.strip()}
+                # Either literal source, or an expression within a block tag.
+                # A lone tag, comment or empty expression isn't a block.
+                if "literal" in types or (
+                    "templated" in types and any(t.startswith("block") for t in types)
+                ):
+                    while newline != -1:
+                        line_start = newline + 1
+                        line_end = source.find("\n", line_start)
+                        if line_end == -1:
+                            line_end = len(source)
+                        yield (
+                            self.get_line_pos_of_char_pos(line_start)[0],
+                            line_start,
+                            source[line_start:line_end],
+                        )
+                        newline = source.find("\n", line_end, start - 1)
+            gap_start = max(gap_start, stop)
 
     def source_position_dict_from_slice(self, source_slice: slice) -> dict[str, int]:
         """Create a source position dict from a slice."""

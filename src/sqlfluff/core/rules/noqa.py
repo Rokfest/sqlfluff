@@ -399,6 +399,37 @@ class IgnoreMask:
             return cls([]), []
         return cls.from_source(source, inline_comment_regex, reference_map)
 
+    @classmethod
+    def from_unrendered(
+        cls,
+        templated_file: "TemplatedFile",
+        dialect: Dialect,
+        reference_map: dict[str, set[str]],
+    ) -> tuple["IgnoreMask", list[SQLBaseError]]:
+        """Parse noqa directives from blocks which don't render.
+
+        These lines have no comment segments. The mask is only for violations
+        on lines like these, so a range directive in a block which doesn't render
+        can't affect the rendered code.
+        """
+        inline_comment_regex = cls._get_inline_comment_matcher(dialect)
+        if inline_comment_regex is None:
+            return cls([]), []
+        ignore_buff: list[NoQaDirective] = []
+        violations: list[SQLBaseError] = []
+        for line_no, _, line in templated_file.unrendered_lines():
+            match = inline_comment_regex.search(line)
+            if not match:
+                continue
+            ignore_entry = cls._parse_noqa(
+                line[match[0] : match[1]], line_no, match[0] + 1, reference_map
+            )
+            if isinstance(ignore_entry, SQLParseError):
+                violations.append(ignore_entry)
+            elif ignore_entry:
+                ignore_buff.append(ignore_entry)
+        return cls(ignore_buff), violations
+
     # ### Application methods.
 
     @staticmethod

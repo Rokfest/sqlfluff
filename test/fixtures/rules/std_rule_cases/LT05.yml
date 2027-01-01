@@ -1576,3 +1576,120 @@ test_fail_ignore_url_comment_lines_without_slashes:
     rules:
       layout.long_lines:
         ignore_url_comment_lines: true
+
+test_fail_unrendered_macro_body:
+  # Lines in a macro body are reported but left alone.
+  fail_str: |
+    {% macro m() %}
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    short
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa {% endmacro %}
+    SELECT 1
+  violations:
+    - code: LT05
+      description: Line is too long (30 > 20).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 2
+      start_line_pos: 1
+      start_file_pos: 16
+      end_line_no: 2
+      end_line_pos: 31
+      end_file_pos: 46
+    - code: LT05
+      description: Line is too long (49 > 20).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 4
+      start_line_pos: 1
+      start_file_pos: 53
+      end_line_no: 4
+      end_line_pos: 50
+      end_file_pos: 102
+  configs:
+    core:
+      max_line_length: 20
+
+test_fail_unrendered_for_loop:
+  # Lines in a loop which never runs, including around a nested tag.
+  fail_str: |
+    SELECT 1
+    {% for x in [] %}
+        , aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        {% if x %}
+        , {{ x }}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        {% endif %}
+    {% endfor %}
+  violations:
+    - code: LT05
+      description: Line is too long (36 > 20).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 3
+      start_line_pos: 1
+      start_file_pos: 27
+      end_line_no: 3
+      end_line_pos: 37
+      end_file_pos: 63
+    - code: LT05
+      description: Line is too long (43 > 20).
+      name: layout.long_lines
+      warning: false
+      fixes: []
+      start_line_no: 5
+      start_line_pos: 1
+      start_file_pos: 79
+      end_line_no: 5
+      end_line_pos: 44
+      end_file_pos: 122
+  configs:
+    core:
+      max_line_length: 20
+
+test_pass_unrendered_comment_lines_ignored:
+  # Comment lines in an unrendered block follow ignore_comment_lines.
+  pass_str: |
+    {% macro m() %}
+    -- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    b -- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    /*
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    */
+    {#
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    #}
+    {% endmacro %}
+    SELECT 1
+  configs:
+    core:
+      max_line_length: 20
+    rules:
+      layout.long_lines:
+        ignore_comment_lines: true
+
+test_pass_unrendered_url_comment_line_ignored:
+  # URL comment lines follow ignore_url_comment_lines.
+  pass_str: |
+    {% macro m() %}
+    -- https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    {% endmacro %}
+    SELECT 1
+  configs:
+    core:
+      max_line_length: 20
+    rules:
+      layout.long_lines:
+        ignore_url_comment_lines: true
+
+test_pass_multiline_expression_rendering_nothing:
+  # A tag which renders nothing is not an unrendered block.
+  pass_str: |
+    {{ '' if
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }}
+    SELECT 1
+  configs:
+    core:
+      max_line_length: 20

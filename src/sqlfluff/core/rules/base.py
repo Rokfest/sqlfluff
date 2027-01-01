@@ -533,6 +533,17 @@ class BaseRule(metaclass=RuleMetaclass):
         """Whether Rust-native rule detection is enabled (core.use_rust_rules)."""
         return config.rust_rules_enabled()
 
+    def lint_unrendered_source(
+        self, templated_file: TemplatedFile, config: "FluffConfig"
+    ) -> list[SQLLintError]:
+        """Lint source which no segment in the parse tree covers.
+
+        Rules only see rendered code. A rule which also applies to the source
+        of blocks that don't render can override this. The linter calls it once
+        per file.
+        """
+        return []
+
     def _eval_rust(self, context: RuleContext) -> Optional[list[LintResult]]:
         """Optionally evaluate the whole rule natively in Rust.
 

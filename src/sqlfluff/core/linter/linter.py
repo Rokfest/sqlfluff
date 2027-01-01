@@ -2285,6 +2285,33 @@ class Linter:
                         )
                     )
 
+            # Lines in blocks which the root variant doesn't render have no
+            # segments. Skip any line which some variant has already reported.
+            reported = {(v.rule_code(), v.line_no) for v in violations}
+            unrendered: list[SQLBaseError] = [
+                v
+                for rule in rule_pack.rules
+                for v in rule.lint_unrendered_source(
+                    root_variant.templated_file, parsed.config
+                )
+                if (v.rule_code(), v.line_no) not in reported
+            ]
+            # An ignore mask means that noqa is enabled.
+            if unrendered and ignore_mask is not None:
+                block_mask, noqa_violations = IgnoreMask.from_unrendered(
+                    root_variant.templated_file,
+                    parsed.config.get("dialect_obj"),
+                    cls.allowed_rule_ref_map(
+                        rule_pack.reference_map,
+                        parsed.config.get("disable_noqa_except"),
+                    ),
+                )
+                violations += noqa_violations
+                unrendered = block_mask.ignore_masked_violations(
+                    ignore_mask.ignore_masked_violations(unrendered)
+                )
+            violations += unrendered
+
             if fix:
                 merged_source_patches = merge_source_patches(variant_source_patches)
 

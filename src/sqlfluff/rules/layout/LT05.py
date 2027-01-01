@@ -4,14 +4,19 @@ import re
 from typing import Any, Optional, cast
 
 from sqlfluff.core.config import FluffConfig
+from sqlfluff.core.errors import SQLLintError, _ArenaAnchor
+from sqlfluff.core.parser import PositionMarker
 from sqlfluff.core.parser.segments import TemplateSegment
 from sqlfluff.core.rules import LintResult, RuleContext
 from sqlfluff.core.rules.base import ArenaRuleResult, BaseRule
 from sqlfluff.core.rules.crawlers import RootOnlyCrawler
+from sqlfluff.core.rules.noqa import IgnoreMask
+from sqlfluff.core.templaters import TemplatedFile
 from sqlfluff.utils.reflow.helpers import eval_rust_reflow, eval_rust_reflow_raw
 from sqlfluff.utils.reflow.sequence import ReflowSequence
 
 _URL_COMMENT_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 try:
     import sqlfluffrs
@@ -70,10 +75,78 @@ class Rule_LT05(BaseRule):
             bool(self.ignore_comment_clauses),
         )
 
-    def _eval(self, context: RuleContext) -> list[LintResult]:
-        """Line is too long."""
+    def lint_unrendered_source(
+        self, templated_file: TemplatedFile, config: FluffConfig
+    ) -> list[SQLLintError]:
+        """Report long lines inside multi-line blocks which don't render.
+
+        There's no parse tree for these lines, so they're measured as plain
+        text and never fixed. `ignore_comment_clauses` can't apply to them.
+        """
         self.ignore_comment_lines: bool
         self.ignore_url_comment_lines: bool
+        limit = config.get("max_line_length")
+        if limit <= 0:
+            return []
+        long_lines = [
+            (line_no, start, line.rstrip())
+            for line_no, start, line in templated_file.unrendered_lines()
+            if len(line.rstrip()) > limit
+        ]
+        if not long_lines:
+            return []
+
+        comment_regex = IgnoreMask._get_inline_comment_matcher(
+            config.get("dialect_obj")
+        )
+        # Template comments and block comments, which may span several lines.
+        comment_spans = [
+            (rfs.source_idx, rfs.end_source_idx())
+            for rfs in templated_file.raw_sliced
+            if rfs.slice_type == "comment"
+        ] + [
+            match.span()
+            for match in _BLOCK_COMMENT_RE.finditer(templated_file.source_str)
+        ]
+
+        violations = []
+        for line_no, start, line in long_lines:
+            pos_marker = PositionMarker(
+                slice(start, start + len(line)), slice(0, 0), templated_file
+            )
+            comment = comment_regex.search(line) if comment_regex else None
+            if self.ignore_comment_lines and (
+                comment
+                or any(
+                    span_start < start + len(line) and span_stop > start
+                    for span_start, span_stop in comment_spans
+                )
+            ):
+                continue
+            stripped = line.lstrip()
+            if (
+                self.ignore_url_comment_lines
+                and comment_regex
+                and comment
+                and stripped == line[comment[0] :]
+                and _URL_COMMENT_RE.fullmatch(
+                    comment_regex.construct_segment(stripped, pos_marker)
+                    .raw_trimmed()
+                    .strip()
+                )
+            ):
+                continue
+            violations.append(
+                SQLLintError(
+                    description=f"Line is too long ({len(line)} > {limit}).",
+                    segment=_ArenaAnchor(pos_marker, raw=line),
+                    rule=self,
+                )
+            )
+        return violations
+
+    def _eval(self, context: RuleContext) -> list[LintResult]:
+        """Line is too long."""
         self.ignore_comment_clauses: bool
         # Reflow and generate fixes.
         results = (
