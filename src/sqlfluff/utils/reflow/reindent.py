@@ -1425,19 +1425,19 @@ def _block_comment_overflow_length(
     would leave a long line which can't be fixed.
 
     Returns:
-        The indented length, if the line is made up of only block comment,
-        fits within the limit now and would not fit once indented. Otherwise
-        None.
+        The indented length, if the line is made up of block comment (and any
+        template placeholders alongside it), fits within the limit now and
+        would not fit once indented. Otherwise None.
     """
     if max_line_length <= 0:
         return None
     line = elements[
         indent_line.indent_points[0].idx + 1 : indent_line.indent_points[-1].idx
     ]
-    if not all(
-        "block_comment" in elem.class_types
-        for elem in line
-        if isinstance(elem, ReflowBlock)
+    block_types = [elem.class_types for elem in line if isinstance(elem, ReflowBlock)]
+    # A template tag within the comment (e.g. a Jinja comment) is a placeholder.
+    if not any("block_comment" in types for types in block_types) or not all(
+        {"block_comment", "placeholder"}.intersection(types) for types in block_types
     ):
         return None
     content_len = _source_char_len(line, include_unrendered=True)
