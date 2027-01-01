@@ -280,6 +280,16 @@ test_pass_cursor_wildcard_over_cte_tsql:
     core:
       dialect: tsql
 
+test_pass_quoted_cte_used_in_set:
+  pass_str: |
+    WITH `w` AS (SELECT a + 1 AS x, b FROM t)
+    SELECT * FROM w
+    UNION ALL
+    SELECT * FROM v;
+  configs:
+    core:
+      dialect: mysql
+
 test_pass_cursor_wildcard_over_subquery_tsql:
   pass_str: |
     DECLARE c CURSOR FOR
@@ -292,6 +302,13 @@ test_pass_select_into_variables_mysql:
   pass_str: |
     SELECT a + 1, b INTO @x, @y FROM t;
     SELECT a + 1, b FROM t INTO @x, @y;
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_select_into_wildcard_over_cte_mysql:
+  pass_str: |
+    WITH w AS (SELECT a + 1 AS x, b FROM t) SELECT * INTO @x, @y FROM w;
   configs:
     core:
       dialect: mysql

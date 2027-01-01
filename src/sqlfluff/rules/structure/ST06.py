@@ -1,7 +1,7 @@
 """Implementation of Rule ST06."""
 
 from collections.abc import Iterator
-from typing import Optional
+from typing import Any, Optional
 
 from sqlfluff.core.parser import BaseSegment
 from sqlfluff.core.rules import (
@@ -271,37 +271,76 @@ def _is_cursor_query_owner(segment: BaseSegment) -> bool:
     )
 
 
-def _is_read_by_position(parent_stack: tuple[BaseSegment, ...]) -> bool:
+def _has_into_clause(segment: BaseSegment) -> bool:
+    """Return whether ``segment``, or the query it wraps, holds an ``INTO``."""
+    if any(
+        not child.class_types.isdisjoint(_INTO_CLAUSE_TYPES)
+        for child in segment.segments
+    ):
+        return True
+    # The ``INTO`` of a ``WITH`` or ``UNION`` sits in one of its queries.
+    return segment.is_type("with_compound_statement", "set_expression") and any(
+        _has_into_clause(child)
+        for child in segment.segments
+        if child.is_type("set_expression", *_SELECT_STATEMENT_TYPES)
+    )
+
+
+def _binds_by_position(segment: BaseSegment) -> bool:
+    """Return whether a cursor or ``INTO`` reads the query in ``segment``."""
+    return _is_cursor_query_owner(segment) or _has_into_clause(segment)
+
+
+def _normalized_name(segment: BaseSegment) -> str:
+    """Return a CTE name or reference without its quotes, in uppercase."""
+    return segment.raw_normalized(casefold=False).upper()
+
+
+def _wildcard_table_refs(with_statement: BaseSegment) -> frozenset[str]:
+    """Return the names selected from by queries with a wildcard target."""
+    return frozenset(
+        _normalized_name(ref)
+        for select in with_statement.recursive_crawl(*_SELECT_STATEMENT_TYPES)
+        if _has_wildcard_target(select)
+        for ref in select.recursive_crawl("table_reference")
+    )
+
+
+def _is_read_by_position(
+    parent_stack: tuple[BaseSegment, ...], memory: dict[str, Any]
+) -> bool:
     """Return whether a cursor or ``INTO`` reads the query's columns by position.
 
     ``parent_stack`` ends with the query being checked. A subquery or CTE is
-    only bound by position if a wildcard passes its columns on.
+    only bound by position if a wildcard passes its columns on. ``memory``
+    keeps each ancestor's answers, so that sibling queries don't repeat them.
     """
+    binds: dict[int, bool] = memory.setdefault("st06_binds", {})
+    for segment in parent_stack:
+        if id(segment) not in binds:
+            binds[id(segment)] = _binds_by_position(segment)
+    # Most queries have neither above them, so don't crawl anything for those.
+    if not any(binds[id(segment)] for segment in parent_stack):
+        return False
+
+    cache: dict[int, frozenset[str]] = memory.setdefault("st06_wildcard_refs", {})
     idx = len(parent_stack) - 1
     while idx >= 0:
         segment = parent_stack[idx]
-        if _is_cursor_query_owner(segment) or any(
-            not child.class_types.isdisjoint(_INTO_CLAUSE_TYPES)
-            for child in segment.segments
-        ):
+        if binds[id(segment)]:
             return True
         if segment.is_type("common_table_expression"):
             name = segment.get_child("identifier")
             assert name is not None
-            if not any(
-                _has_wildcard_target(select)
-                and any(
-                    ref.raw_upper == name.raw_upper
-                    for ref in select.recursive_crawl("table_reference")
-                )
-                for select in parent_stack[idx - 1].recursive_crawl(
-                    *_SELECT_STATEMENT_TYPES
-                )
-            ):
+            with_statement = parent_stack[idx - 1]
+            refs = cache.get(id(with_statement))
+            if refs is None:
+                refs = cache[id(with_statement)] = _wildcard_table_refs(with_statement)
+            if _normalized_name(name) not in refs:
                 return False
         elif segment.is_type("from_expression_element"):
-            # Move out to the query which selects from this subquery.
-            while segment.class_types.isdisjoint(_SELECT_STATEMENT_TYPES):
+            # Move out to the query which selects from this subquery, if any.
+            while idx and segment.class_types.isdisjoint(_SELECT_STATEMENT_TYPES):
                 idx -= 1
                 segment = parent_stack[idx]
             if not _has_wildcard_target(segment):
@@ -402,7 +441,7 @@ class Rule_ST06(BaseRule):
     def _get_set_wildcard_table_refs(
         with_compound_statement: BaseSegment,
     ) -> frozenset[str]:
-        """Return uppercase table_reference names inside set + wildcard selects.
+        """Return normalized table_reference names inside set + wildcard selects.
 
         A CTE is order-sensitive when a ``table_reference`` naming it appears
         within ``with_compound_statement`` under both a ``set_expression`` and
@@ -429,7 +468,7 @@ class Rule_ST06(BaseRule):
             seg, in_set, in_wildcard_select = stack.pop()
             ctypes = seg.class_types
             if in_set and in_wildcard_select and "table_reference" in ctypes:
-                result.add(seg.raw_upper)
+                result.add(_normalized_name(seg))
             if not seg.segments:
                 continue
             seg_desc = seg.descendant_type_set
@@ -659,7 +698,7 @@ class Rule_ST06(BaseRule):
                         with_compound_statement
                     )
                     cte_refs_cache[wcs_id] = wildcard_refs
-                if cte_identifier.raw_upper in wildcard_refs:
+                if _normalized_name(cte_identifier) in wildcard_refs:
                     return None
 
         # Skip reordering for CREATE VIEW with explicit column list
@@ -671,7 +710,7 @@ class Rule_ST06(BaseRule):
             return None
 
         # A cursor or INTO reads this query's output columns by position.
-        if _is_read_by_position(parent_stack):
+        if _is_read_by_position(parent_stack, context.memory):
             return None
 
         # A row comparison binds this query's output columns by position.
