@@ -568,3 +568,123 @@ test_pass_directional_operator_not_tilde_postgres:
   configs:
     core:
       dialect: postgres
+
+test_pass_subquery_reuses_outer_table_name:
+  pass_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+test_pass_where_in_exists_subquery_in_on_clause:
+  pass_str: |
+    select a.x
+    from a
+    inner join b
+        on a.id = b.id
+        and exists (
+            select 1
+            from c
+            where b.id = a.id
+        )
+
+test_pass_join_in_exists_subquery_in_on_clause:
+  pass_str: |
+    select b.a
+    from b
+    inner join x
+        on b.id = x.id
+        and exists (
+            select 1
+            from x
+            inner join b
+                on x.id = b.id
+        )
+
+test_fail_outer_join_around_subquery:
+  fail_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on b.a = sub.a
+
+  fix_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+test_fail_inner_join_inside_subquery:
+  fail_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on x.id = b.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+  fix_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a
+
+test_fail_outer_and_inner_join_with_subquery:
+  fail_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on x.id = b.id
+    ) as sub
+    inner join b
+        on b.a = sub.a
+
+  fix_str: |
+    select
+        sub.a,
+        b.c
+    from (
+        select b.a
+        from b
+        inner join x
+            on b.id = x.id
+    ) as sub
+    inner join b
+        on sub.a = b.a

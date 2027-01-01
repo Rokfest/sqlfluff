@@ -27,6 +27,9 @@ class Rule_ST09(BaseRule):
 
     Subconditions that do not follow that pattern are ignored by this rule.
 
+    Each query is checked against its own tables only. The joins and conditions
+    of a subquery are not compared with the tables of the query around it.
+
     .. note::
        Joins in ``WHERE`` clauses are currently not supported by this rule.
 
@@ -105,12 +108,22 @@ class Rule_ST09(BaseRule):
 
         children = FunctionalContext(context).segment.children()
 
-        # we use recursive_crawl to deal with brackets
-        join_clauses = children.recursive_crawl("join_clause")
-
-        join_on_conditions = join_clauses.children().recursive_crawl(
-            "join_on_condition"
+        # we use recursive_crawl to deal with brackets, but stop at subqueries:
+        # they have their own tables, and the crawler visits their own
+        # from_expression separately.
+        join_clauses = list(
+            context.segment.recursive_crawl(
+                "join_clause", no_recursive_seg_type="select_statement"
+            )
         )
+
+        join_on_conditions = [
+            condition
+            for join_clause in join_clauses
+            for condition in join_clause.recursive_crawl(
+                "join_on_condition", no_recursive_seg_type="select_statement"
+            )
+        ]
 
         # we only care about join_on_condition segments
         if len(join_on_conditions) == 0:
@@ -134,7 +147,7 @@ class Rule_ST09(BaseRule):
         # the rest of the aliases come from the different join clauses
         join_clause_alias_infos: list[AliasInfo] = [
             get_join_clause_aliases(join_clause, context.dialect.name)[0][1]
-            for join_clause in [clause for clause in join_clauses]
+            for join_clause in join_clauses
         ]
 
         join_clause_aliases = [
@@ -153,9 +166,13 @@ class Rule_ST09(BaseRule):
         # STEP 1.
         conditions: list[list[BaseSegment]] = []
 
-        join_on_condition__expressions = join_on_conditions.children().recursive_crawl(
-            "expression"
-        )
+        join_on_condition__expressions = [
+            expression
+            for condition in join_on_conditions
+            for expression in condition.recursive_crawl(
+                "expression", no_recursive_seg_type="select_statement"
+            )
+        ]
 
         for expression in join_on_condition__expressions:
             expression_group = []
