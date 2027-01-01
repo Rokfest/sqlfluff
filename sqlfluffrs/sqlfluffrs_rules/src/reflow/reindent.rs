@@ -1303,6 +1303,18 @@ fn convert_newlines_to_spaces(
         if point.num_newlines(arena) == 0 || point.segments.is_empty() {
             continue;
         }
+        // `_follows_inline_comment`: removing the line break which ends an
+        // inline comment would pull the following code into the comment.
+        // Templated files never get here, so the previous block is enough.
+        if i.checked_sub(1)
+            .and_then(|prev| seq.block(prev))
+            .is_some_and(|block| {
+                arena.is_type(block.segment, "comment")
+                    && !arena.is_type(block.segment, "block_comment")
+            })
+        {
+            continue;
+        }
         let mut replacement_edits: Vec<EditPiece> = point
             .segments
             .iter()

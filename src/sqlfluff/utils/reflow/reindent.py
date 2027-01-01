@@ -1930,6 +1930,28 @@ def _lint_line_buffer_indents(
     return results
 
 
+def _follows_inline_comment(elements: ReflowSequenceType, idx: int) -> bool:
+    """Is the line break at `elements[idx]` the end of an inline comment?
+
+    Removing such a line break would pull the following code into the comment.
+    Any comment other than a block comment runs to the end of its line.
+    """
+    # Skip over empty blocks (e.g. placeholders for template tags).
+    previous = next(
+        (
+            elem.segments[0]
+            for elem in reversed(elements[:idx])
+            if isinstance(elem, ReflowBlock) and elem.segments[0].raw
+        ),
+        None,
+    )
+    return (
+        previous is not None
+        and previous.is_type("comment")
+        and not previous.is_type("block_comment")
+    )
+
+
 def _convert_newlines_to_spaces(
     elem_buffer: ReflowSequenceType,
     implicit_indent_locs: set[int],
@@ -1941,7 +1963,7 @@ def _convert_newlines_to_spaces(
         if i < len(elem_buffer) and isinstance(elem_buffer[i], ReflowPoint):
             elem = elem_buffer[i]
 
-            if elem.num_newlines() > 0:
+            if elem.num_newlines() > 0 and not _follows_inline_comment(elem_buffer, i):
                 reflow_logger.debug(
                     "    Converting newline to space at position %s for "
                     "implicit indent",
