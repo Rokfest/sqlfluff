@@ -4103,3 +4103,80 @@ test_fail_block_comment_indents_other_lines:
     core:
       dialect: databricks
       max_line_length: 150
+
+test_pass_implicit_one_line_case_when:
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN bar != 0 THEN
+            1
+        END
+    FROM t
+  configs:
+    indentation:
+      implicit_indents: allow
+
+test_pass_implicit_one_line_case_when_tsql:
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN @bar != 0 THEN
+            1
+        END
+    FROM t
+  configs:
+    core:
+      dialect: tsql
+    indentation:
+      implicit_indents: allow
+
+test_pass_implicit_one_line_case_when_else:
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN bar != 0 THEN
+            1
+        ELSE
+            2
+        END
+    FROM t
+  configs:
+    indentation:
+      implicit_indents: allow
+
+test_fail_implicit_one_line_case_when_else:
+  fail_str: |
+    SELECT
+        'foo',
+        CASE WHEN bar != 0 THEN
+                1
+            ELSE
+                2
+        END
+    FROM t
+  fix_str: |
+    SELECT
+        'foo',
+        CASE WHEN bar != 0 THEN
+            1
+        ELSE
+            2
+        END
+    FROM t
+  configs:
+    indentation:
+      implicit_indents: allow
+
+test_pass_implicit_one_line_case_when_two_branches:
+  pass_str: |
+    SELECT
+        'foo',
+        CASE WHEN bar != 0 THEN
+            1
+        WHEN bar = 2 THEN
+            3
+        END
+    FROM t
+  configs:
+    indentation:
+      implicit_indents: allow

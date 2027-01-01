@@ -556,11 +556,73 @@ fn update_crawl_balances(
     (new_balance, new_untaken)
 }
 
+/// `_find_hanging_case_heads`.
+fn find_hanging_case_heads(
+    arena: &Arena,
+    seq: &ReflowSequence,
+) -> Option<(HashSet<usize>, HashSet<usize>)> {
+    // Both are keyed by the `case_expression`.
+    let mut case_points: HashMap<NodeId, usize> = HashMap::new();
+    let mut then_idxs: HashMap<NodeId, Vec<usize>> = HashMap::new();
+    for (idx, elem) in seq.elements.iter().enumerate() {
+        let ReflowElement::Block(block) = elem else {
+            continue;
+        };
+        let &[.., case, clause] = &*block.depth_info.stack else {
+            continue;
+        };
+        if !arena.is_type(clause, "when_clause") || !arena.is_type(case, "case_expression") {
+            continue;
+        }
+        match arena.raw_upper(block.segment).as_str() {
+            "WHEN" => {
+                case_points.entry(case).or_insert(idx.checked_sub(1)?);
+            }
+            "THEN" => then_idxs.entry(case).or_default().push(idx),
+            _ => {}
+        }
+    }
+
+    let mut hanging_case_points = HashSet::new();
+    let mut hanging_then_points = HashSet::new();
+    for (case, case_point_idx) in case_points {
+        let Some(thens) = then_idxs.get(&case) else {
+            continue;
+        };
+        // Find the last code before the first line break after the `CASE`.
+        let mut head_idx = None;
+        let mut point_idx = case_point_idx;
+        while !seq.point(point_idx)?.has_untemplated_newline(arena) {
+            let next_elem = seq.elements.get(point_idx + 1)?;
+            if !next_elem.is_type(arena, "comment") {
+                head_idx = Some(point_idx + 1);
+            }
+            point_idx += 2;
+            if point_idx >= seq.elements.len() {
+                return None;
+            }
+        }
+        let Some(head_idx) = head_idx.filter(|i| thens.contains(i)) else {
+            continue;
+        };
+        // The body must be indented from the `THEN` by an implicit indent.
+        if (head_idx + 1..=point_idx)
+            .step_by(2)
+            .any(|i| seq.point(i).is_some_and(|p| !p.implicit_indents.is_empty()))
+        {
+            hanging_case_points.insert(case_point_idx);
+            hanging_then_points.extend(thens.iter().map(|i| i - 1));
+        }
+    }
+    Some((hanging_case_points, hanging_then_points))
+}
+
 /// `_crawl_indent_points` (plain-SQL).
 fn crawl_indent_points(
     arena: &Arena,
     seq: &ReflowSequence,
     implicit_indents: &str,
+    untaken_implicit_points: &HashSet<usize>,
 ) -> Option<Vec<IndentPoint>> {
     let mut out = Vec::new();
     let mut last_line_break_idx: Option<usize> = None;
@@ -609,7 +671,10 @@ fn crawl_indent_points(
                     unclosed_bracket = true;
                 }
             }
-            if unclosed_bracket || implicit_indents == "forbid" {
+            if unclosed_bracket
+                || implicit_indents == "forbid"
+                || untaken_implicit_points.contains(&idx)
+            {
                 indent_stats.implicit_indents.clear();
             }
         }
@@ -698,7 +763,16 @@ fn map_line_buffers(
     let mut imbalanced_locs: Vec<usize> = Vec::new();
     let mut implicit_indent_locs: BTreeSet<usize> = BTreeSet::new();
 
-    for indent_point in crawl_indent_points(arena, seq, implicit_indents)? {
+    // With implicit indents allowed, a `CASE WHEN ... THEN` written on one line
+    // only indents the body of the `THEN` once: the implicit indent of the
+    // `CASE` is untaken, and the `THEN` doesn't need a line of its own.
+    let (hanging_case_points, hanging_then_points) = if implicit_indents == "allow" {
+        find_hanging_case_heads(arena, seq)?
+    } else {
+        Default::default()
+    };
+
+    for indent_point in crawl_indent_points(arena, seq, implicit_indents, &hanging_case_points)? {
         point_buffer.push(indent_point.clone());
         previous_points.insert(indent_point.idx, indent_point.clone());
 
@@ -738,6 +812,10 @@ fn map_line_buffers(
                     .get(loc + 1)
                     .is_some_and(|e| e.is_type(arena, "start_bracket"))
                 {
+                    continue;
+                }
+                // A `THEN` which ends a one-line `CASE WHEN` stays where it is.
+                if hanging_then_points.contains(&loc) {
                     continue;
                 }
                 if point_buffer.iter().any(|ip| ip.idx == loc) {

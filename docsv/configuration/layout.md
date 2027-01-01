@@ -538,6 +538,20 @@ the line. These are normally available in clauses which take the
 form of `KEYWORD <expression>`, like `WHERE` clauses
 or `CASE` expressions.
 
+When set to `allow`, a `CASE WHEN ... THEN` written on one line with
+the result below it indents that result only once, and any further
+`WHEN` or `ELSE` lines up with `END`.
+
+```sql
+SELECT
+    CASE WHEN condition_a THEN
+        1
+    ELSE
+        2
+    END
+FROM my_table;
+```
+
 ```sql
 -- This WHERE clause here takes advantage of an implicit indent.
 SELECT *
@@ -565,7 +579,7 @@ They are however not recommended by many of the major style guides
 at time of writing (including the [dbt Labs SQL style guide](https://github.com/dbt-labs/corp/blob/main/dbt_style_guide.md)
 and the [Mozilla SQL style guide](https://docs.telemetry.mozilla.org/concepts/sql_style.html#joins)), and so are disabled by default.
 To enable them, set the `implicit_indents` flag in
-`sqluff.indentation` to `allow`, or the more strict
+`sqlfluff.indentation` to `allow`, or the more strict
 `require`. When using `require`, the
 `skip_implicit_indents_in` option (defaulting to
 `case_expression`) excludes specific element types from
