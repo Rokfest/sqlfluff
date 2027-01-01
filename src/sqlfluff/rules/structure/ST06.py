@@ -63,7 +63,22 @@ _INTO_CLAUSE_TYPES = frozenset(
         "into_outfile_clause",
     }
 )
-# Wrappers between a cursor or ``INTO`` and the query whose columns it reads.
+# Statements which write a query's columns, in order, to a file or other external
+# target. ``FROM ... INSERT`` isn't an ``insert_statement``, so its targets are
+# listed here too.
+_EXPORT_TYPES = frozenset(
+    {
+        "copy_statement",
+        "copy_to_statement",
+        "copy_into_location_statement",
+        "export_statement",
+        "unload_statement",
+        "insert_overwrite_directory_statement",
+        "insert_overwrite_directory_hive_fmt_statement",
+        "from_insert_clause",
+    }
+)
+# Wrappers between a positional reader and the query whose columns it reads.
 _POSITIONAL_PASSTHROUGH_TYPES = _SELECT_STATEMENT_TYPES | frozenset(
     {
         "bracketed",
@@ -286,9 +301,25 @@ def _has_into_clause(segment: BaseSegment) -> bool:
     )
 
 
+def _has_wildcard_insert(from_insert_statement: BaseSegment) -> bool:
+    """Return whether any ``INSERT`` of ``FROM ... INSERT`` uses a wildcard."""
+    return any(
+        _has_wildcard_target(select)
+        for clause in from_insert_statement.get_children("from_insert_clause")
+        for select in clause.recursive_crawl(*_SELECT_STATEMENT_TYPES)
+    )
+
+
 def _binds_by_position(segment: BaseSegment) -> bool:
-    """Return whether a cursor or ``INTO`` reads the query in ``segment``."""
-    return _is_cursor_query_owner(segment) or _has_into_clause(segment)
+    """Return whether the columns of a query in ``segment`` are read by position."""
+    # A wildcard passes the order of the shared ``FROM`` source on to its target.
+    if segment.is_type("from_insert_statement"):
+        return _has_wildcard_insert(segment)
+    return (
+        segment.is_type(*_EXPORT_TYPES)
+        or _is_cursor_query_owner(segment)
+        or _has_into_clause(segment)
+    )
 
 
 def _normalized_name(segment: BaseSegment) -> str:
@@ -309,8 +340,9 @@ def _wildcard_table_refs(with_statement: BaseSegment) -> frozenset[str]:
 def _is_read_by_position(
     parent_stack: tuple[BaseSegment, ...], memory: dict[str, Any]
 ) -> bool:
-    """Return whether a cursor or ``INTO`` reads the query's columns by position.
+    """Return whether the query's columns are read by position.
 
+    A cursor, an ``INTO`` or an export statement does so.
     ``parent_stack`` ends with the query being checked. A subquery or CTE is
     only bound by position if a wildcard passes its columns on. ``memory``
     keeps each ancestor's answers, so that sibling queries don't repeat them.
@@ -341,6 +373,8 @@ def _is_read_by_position(
         elif segment.is_type("from_expression_element"):
             # Move out to the query which selects from this subquery, if any.
             while idx and segment.class_types.isdisjoint(_SELECT_STATEMENT_TYPES):
+                if segment.is_type("from_insert_statement"):
+                    return binds[id(segment)]
                 idx -= 1
                 segment = parent_stack[idx]
             if not _has_wildcard_target(segment):
@@ -709,7 +743,7 @@ class Rule_ST06(BaseRule):
         if parent_stack and self._has_direct_column_list(parent_stack):
             return None
 
-        # A cursor or INTO reads this query's output columns by position.
+        # A cursor, INTO or export reads this query's output columns by position.
         if _is_read_by_position(parent_stack, context.memory):
             return None
 
