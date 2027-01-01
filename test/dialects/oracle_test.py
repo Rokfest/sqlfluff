@@ -224,6 +224,11 @@ def test_sqlplus_command_at_statement_start(before: str, command: str) -> None:
         "WITH a AS (SELECT 1 FROM dual)\nSELECT\nrem FROM a;",
         "(\nSELECT\nrem FROM t);",
         "prompt_log.write(1);",
+        "WITH FUNCTION f RETURN NUMBER IS\n"
+        "    x NUMBER;\n"
+        "    rem NUMBER;\n"
+        "BEGIN RETURN 1; END;\n"
+        "SELECT f FROM dual;",
         "REMOVE_ROWS;",
     ],
 )

@@ -407,8 +407,8 @@ class StatementStartTracker:
 
     def __init__(self, rules: StatementStartLexer) -> None:
         self.rules = rules
-        # One of None, "statement", "block" or "pending" (the first word
-        # doesn't yet tell whether it is a block).
+        # One of None, "statement" or "block", or while the words so far don't
+        # yet tell which: "create", "with" or "with_object".
         self.open: Optional[str] = None
         self.line_start = True
         self.slash_pending = False
@@ -441,16 +441,24 @@ class StatementStartTracker:
             if self.open != "block":
                 self.open = None
             self.line_start = True
-        elif self.open == "pending":
+        elif self.open == "create":
             if word in rules.block_objects:
                 self.open = "block"
             elif word not in rules.object_modifiers:
                 self.open = "statement"
+        elif self.open == "with":
+            is_object = word in ("FUNCTION", "PROCEDURE")
+            self.open = "with_object" if is_object else "statement"
+        elif self.open == "with_object":
+            # A CTE of that name is followed by `AS` or its column list.
+            self.open = "statement" if word in ("AS", "(") else "block"
         elif self.open is None and line_start:
             if word in rules.block_starters:
                 self.open = "block"
-            elif word in ("CREATE", "WITH"):
-                self.open = "pending"
+            elif word == "CREATE":
+                self.open = "create"
+            elif word == "WITH":
+                self.open = "with"
             elif word in rules.sql_starters:
                 self.open = "statement"
 

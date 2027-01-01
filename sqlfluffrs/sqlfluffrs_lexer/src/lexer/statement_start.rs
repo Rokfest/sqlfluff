@@ -8,8 +8,10 @@ enum Open {
     Nothing,
     Statement,
     Block,
-    /// The first word doesn't yet tell whether this is a block.
-    Pending,
+    // The words so far don't yet tell whether this is a block.
+    Create,
+    With,
+    WithObject,
 }
 
 pub(super) struct StatementStartTracker {
@@ -62,17 +64,32 @@ impl StatementStartTracker {
                 self.open = Open::Nothing;
             }
             self.line_start = true;
-        } else if self.open == Open::Pending {
+        } else if self.open == Open::Create {
             if self.rules.block_objects.contains(&word) {
                 self.open = Open::Block;
             } else if !self.rules.object_modifiers.contains(&word) {
                 self.open = Open::Statement;
             }
+        } else if self.open == Open::With {
+            self.open = if matches!(word, "FUNCTION" | "PROCEDURE") {
+                Open::WithObject
+            } else {
+                Open::Statement
+            };
+        } else if self.open == Open::WithObject {
+            // A CTE of that name is followed by `AS` or its column list.
+            self.open = if matches!(word, "AS" | "(") {
+                Open::Statement
+            } else {
+                Open::Block
+            };
         } else if self.open == Open::Nothing && line_start {
             if self.rules.block_starters.contains(&word) {
                 self.open = Open::Block;
-            } else if word == "CREATE" || word == "WITH" {
-                self.open = Open::Pending;
+            } else if word == "CREATE" {
+                self.open = Open::Create;
+            } else if word == "WITH" {
+                self.open = Open::With;
             } else if self.rules.sql_starters.contains(&word) {
                 self.open = Open::Statement;
             }
