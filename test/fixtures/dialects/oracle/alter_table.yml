@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: c41c7d01505ea3ea88e0ccf45cf4874029eb8a8c5d27874a167487208ae13c23
+_hash: 44b05dabddfcb9cd60f0f96022b38e131c5870f1dfa0e5f271fa1e0bea39cc50
 file:
   batch:
   - statement:
@@ -2146,4 +2146,85 @@ file:
           - keyword: ROW
           - keyword: LEVEL
           - keyword: LOCKING
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: INTERNAL
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: EXTERNAL
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: users
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: INTERNAL
+        - keyword: READ
+        - keyword: ONLY
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: t
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: p1
+        - keyword: EXTERNAL
+        - keyword: INDEXING
+        - keyword: 'OFF'
+  - statement_terminator: ;
+  - statement:
+      alter_table_statement:
+      - keyword: ALTER
+      - keyword: TABLE
+      - table_reference:
+          naked_identifier: internal
+      - alter_table_move_clause:
+        - keyword: MOVE
+        - keyword: PARTITION
+        - object_reference:
+            naked_identifier: external
+        - keyword: INTERNAL
+        - oracle_physical_attributes:
+            keyword: TABLESPACE
+            object_reference:
+              naked_identifier: internal
   - statement_terminator: ;
