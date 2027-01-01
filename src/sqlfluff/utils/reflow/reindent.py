@@ -22,6 +22,7 @@ from sqlfluff.utils.reflow.elements import (
     IndentStats,
     ReflowBlock,
     ReflowPoint,
+    _indent_description,
     ReflowSequenceType,
 )
 from sqlfluff.utils.reflow.helpers import fixes_from_results
@@ -1411,16 +1412,54 @@ def _deduce_line_current_indent(
         )
 
 
+def _block_comment_overflow_length(
+    elements: ReflowSequenceType,
+    indent_line: _IndentLine,
+    current_indent: str,
+    desired_indent: str,
+    max_line_length: int,
+) -> Optional[int]:
+    """The length a block comment line would have if indented, if too long.
+
+    Comment text is never wrapped, so indenting such a line past the limit
+    would leave a long line which can't be fixed.
+
+    Returns:
+        The indented length, if the line is made up of only block comment,
+        fits within the limit now and would not fit once indented. Otherwise
+        None.
+    """
+    if max_line_length <= 0:
+        return None
+    line = elements[
+        indent_line.indent_points[0].idx + 1 : indent_line.indent_points[-1].idx
+    ]
+    if not all(
+        "block_comment" in elem.class_types
+        for elem in line
+        if isinstance(elem, ReflowBlock)
+    ):
+        return None
+    content_len = _source_char_len(line, include_unrendered=True)
+    new_len = len(desired_indent) + content_len
+    if len(current_indent) + content_len <= max_line_length < new_len:
+        return new_len
+    return None
+
+
 def _lint_line_starting_indent(
     elements: ReflowSequenceType,
     indent_line: _IndentLine,
     single_indent: str,
     forced_indents: list[int],
     starting_indent_compensation_spaces: int,
+    max_line_length: int,
+    unindented_points: set[int],
 ) -> list[LintResult]:
     """Lint the indent at the start of a line.
 
-    NOTE: This mutates `elements` to avoid lots of copying.
+    NOTE: This mutates `elements` and `unindented_points` to avoid lots of
+    copying.
     """
     indent_points = indent_line.indent_points
     # Set up the default anchor
@@ -1446,7 +1485,12 @@ def _lint_line_starting_indent(
         # _after_ where they come. However, if the existing location _matches_
         # the _preceding line_, then we will allow it. It's not the "expected"
         # location but it is allowable.
-        if "comment" in elements[initial_point_idx + 1].class_types:
+        # A previous line which was left alone for being too long to indent
+        # isn't a location to match.
+        if (
+            "comment" in elements[initial_point_idx + 1].class_types
+            and indent_points[0].last_line_break_idx not in unindented_points
+        ):
             last_indent = _deduce_line_current_indent(
                 elements, indent_points[0].last_line_break_idx
             )
@@ -1492,6 +1536,27 @@ def _lint_line_starting_indent(
         desired_starting_indent,
         current_indent,
     )
+
+    overflow_length = _block_comment_overflow_length(
+        elements,
+        indent_line,
+        current_indent,
+        desired_starting_indent,
+        max_line_length,
+    )
+    if overflow_length is not None:
+        unindented_points.add(initial_point_idx)
+        return [
+            LintResult(
+                elements[initial_point_idx + 1].segments[0],
+                description=(
+                    f"Expected {_indent_description(desired_starting_indent)}, "
+                    "but the line would be too long "
+                    f"({overflow_length} > {max_line_length})."
+                ),
+                source="reflow.indent.existing",
+            )
+        ]
 
     # Initial point gets special handling if it has no newlines.
     if indent_points[0].idx == 0 and not indent_points[0].is_line_break:
@@ -1836,6 +1901,8 @@ def _lint_line_buffer_indents(
     imbalanced_indent_locs: list[int],
     starting_indent_compensation_spaces: int,
     implicit_indent_locs: set[int],
+    max_line_length: int,
+    unindented_points: set[int],
 ) -> list[LintResult]:
     """Evaluate a single set of indent points on one line.
 
@@ -1897,6 +1964,8 @@ def _lint_line_buffer_indents(
         single_indent=single_indent,
         forced_indents=forced_indents,
         starting_indent_compensation_spaces=starting_indent_compensation_spaces,
+        max_line_length=max_line_length,
+        unindented_points=unindented_points,
     )
 
     # Second, handle potential missing positive indents.
@@ -2017,6 +2086,7 @@ def lint_indent_points(
     implicit_indents: str = "forbid",
     ignore_comment_lines: bool = False,
     indentation_align_following: Optional[dict[str, int]] = None,
+    max_line_length: int = 0,
 ) -> tuple[ReflowSequenceType, list[LintResult]]:
     """Lint the indent points to check we have line breaks where we should.
 
@@ -2085,6 +2155,8 @@ def lint_indent_points(
     # NOTE: forced_indents is mutated by _lint_line_buffer_indents
     # It's used to pass from one call to the next.
     forced_indents: list[int] = []
+    # Likewise for the points of lines left unindented to keep them in length.
+    unindented_points: set[int] = set()
     elem_buffer = elements.copy()  # Make a working copy to mutate.
     for line in lines:
         if indentation_align_following:
@@ -2105,6 +2177,8 @@ def lint_indent_points(
             imbalanced_indent_locs=imbalanced_indent_locs,
             starting_indent_compensation_spaces=compensate_spaces,
             implicit_indent_locs=implicit_indent_locs,
+            max_line_length=max_line_length,
+            unindented_points=unindented_points,
         )
         if line_results:
             reflow_logger.info("      PROBLEMS:")

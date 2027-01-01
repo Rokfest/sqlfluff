@@ -3998,3 +3998,45 @@ test_fail_sparksql_pipe_extend_multiline_fix:
   configs:
     core:
       dialect: sparksql
+
+test_fail_block_comment_line_too_long_to_indent:
+  fail_str: |
+    WITH src AS (
+        /*
+    word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  line_numbers: [3]
+  configs:
+    core:
+      dialect: databricks
+      max_line_length: 150
+
+test_fail_block_comment_indents_other_lines:
+  fail_str: |
+    WITH src AS (
+        /*
+    short line
+    word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  fix_str: |
+    WITH src AS (
+        /*
+        short line
+        word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end
+        */
+        SELECT 1 AS x
+    )
+
+    SELECT * FROM src
+  configs:
+    core:
+      dialect: databricks
+      max_line_length: 150
