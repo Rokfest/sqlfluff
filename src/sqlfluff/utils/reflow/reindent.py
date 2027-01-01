@@ -886,8 +886,68 @@ def _update_crawl_balances(
     return new_balance, new_untaken_indents
 
 
+def _find_hanging_case_heads(
+    elements: ReflowSequenceType,
+) -> tuple[set[int], set[int]]:
+    """Find `CASE WHEN ... THEN` heads which share a line with their `CASE`.
+
+    i.e. the first line break after the `CASE` directly follows a `THEN` of
+    that expression, so that only the body of the `THEN` hangs below it.
+
+    Returns:
+        The indices of the points holding the implicit indent of each such
+        `CASE`, and the indices of the points before each of its `THEN`
+        keywords.
+    """
+    # Both are keyed by the hash of the `case_expression`.
+    case_points: dict[int, int] = {}
+    then_idxs: defaultdict[int, list[int]] = defaultdict(list)
+    for idx, elem in enumerate(elements):
+        if not isinstance(elem, ReflowBlock):
+            continue
+        depth_info = elem.depth_info
+        class_types = depth_info.stack_class_types
+        if (
+            len(class_types) < 2
+            or "when_clause" not in class_types[-1]
+            or "case_expression" not in class_types[-2]
+        ):
+            continue
+        keyword = elem.segments[0].raw_upper
+        case_hash = depth_info.stack_hashes[-2]
+        if keyword == "WHEN":
+            case_points.setdefault(case_hash, idx - 1)
+        elif keyword == "THEN":
+            then_idxs[case_hash].append(idx)
+
+    hanging_case_points: set[int] = set()
+    hanging_then_points: set[int] = set()
+    for case_hash, case_point_idx in case_points.items():
+        # Find the last code before the first line break after the `CASE`.
+        head_idx = None
+        for point_idx in range(case_point_idx, len(elements), 2):
+            if has_untemplated_newline(cast(ReflowPoint, elements[point_idx])):
+                break
+            if "comment" not in elements[point_idx + 1].class_types:
+                head_idx = point_idx + 1
+        else:  # pragma: no cover
+            continue
+        if head_idx not in then_idxs[case_hash]:
+            continue
+        # The body must be indented from the `THEN` by an implicit indent.
+        if any(
+            cast(ReflowPoint, elements[i]).get_indent_impulse().implicit_indents
+            for i in range(head_idx + 1, point_idx + 1, 2)
+        ):
+            hanging_case_points.add(case_point_idx)
+            hanging_then_points.update(i - 1 for i in then_idxs[case_hash])
+    return hanging_case_points, hanging_then_points
+
+
 def _crawl_indent_points(
-    elements: ReflowSequenceType, implicit_indents: str = "forbid"
+    elements: ReflowSequenceType,
+    implicit_indents: str = "forbid",
+    untaken_implicit_points: frozenset[int] = frozenset(),
 ) -> Iterator[_IndentPoint]:
     """Crawl through a reflow sequence, mapping existing indents.
 
@@ -950,7 +1010,11 @@ def _crawl_indent_points(
                     else:  # pragma: no cover
                         unclosed_bracket = True
 
-                if unclosed_bracket or implicit_indents == "forbid":
+                if (
+                    unclosed_bracket
+                    or implicit_indents == "forbid"
+                    or idx in untaken_implicit_points
+                ):
                     # Blank indent stats if not using them
                     indent_stats = IndentStats(
                         indent_stats.impulse, indent_stats.trough, ()
@@ -1203,8 +1267,18 @@ def _map_line_buffers(
     #: and should use them when implicit_indents="require"
     implicit_indent_locs: set[int] = set()
 
+    # With implicit indents allowed, a `CASE WHEN ... THEN` written on one line
+    # only indents the body of the `THEN` once: the implicit indent of the
+    # `CASE` is untaken, and the `THEN` doesn't need a line of its own.
+    hanging_case_points: set[int] = set()
+    hanging_then_points: set[int] = set()
+    if implicit_indents == "allow":
+        hanging_case_points, hanging_then_points = _find_hanging_case_heads(elements)
+
     for indent_point in _crawl_indent_points(
-        elements, implicit_indents=implicit_indents
+        elements,
+        implicit_indents=implicit_indents,
+        untaken_implicit_points=frozenset(hanging_case_points),
     ):
         # We evaluate all the points in a line at the same time, so
         # we first build up a buffer.
@@ -1299,6 +1373,10 @@ def _map_line_buffers(
                 # end with an IndentBlock, and we know here that `loc` refers to
                 # an IndentPoint.
                 if "start_bracket" in elements[loc + 1].class_types:
+                    continue
+
+                # A `THEN` which ends a one-line `CASE WHEN` stays where it is.
+                if loc in hanging_then_points:
                     continue
 
                 # If the location was in the line we're just closing. That's
