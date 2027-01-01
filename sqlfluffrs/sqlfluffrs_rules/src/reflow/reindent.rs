@@ -15,6 +15,7 @@ use super::helpers::{
     consumed_whitespace, has_templated_segments, is_literal, py_repr, EditPiece, FixKind,
     ReflowFix, ReflowLintResult,
 };
+use super::line_length::source_char_len;
 use super::sequence::ReflowSequence;
 
 /// Segment inside a mutable working `ReflowPoint` during a reflow pass.
@@ -942,7 +943,32 @@ fn calculate_indent_compensation(
     0
 }
 
+/// `_block_comment_overflow_length`.
+fn block_comment_overflow_length(
+    arena: &Arena,
+    seq: &ReflowSequence,
+    elem_buffer: &[WorkingElement],
+    indent_line: &IndentLine,
+    current_indent: &str,
+    desired_indent: &str,
+    max_line_length: isize,
+) -> Option<usize> {
+    let limit = usize::try_from(max_line_length).ok().filter(|&l| l > 0)?;
+    let start = indent_line.indent_points.first()?.idx + 1;
+    let end = indent_line.indent_points.last()?.idx;
+    let line = elem_buffer.get(start..end)?;
+    if !line.iter().all(|elem| {
+        matches!(elem, WorkingElement::Point(_)) || elem.is_type(arena, seq, "block_comment")
+    }) {
+        return None;
+    }
+    let content_len = source_char_len(arena, seq, line, true);
+    let new_len = desired_indent.chars().count() + content_len;
+    (current_indent.chars().count() + content_len <= limit && limit < new_len).then_some(new_len)
+}
+
 /// `_lint_line_starting_indent`.
+#[allow(clippy::too_many_arguments)]
 fn lint_line_starting_indent(
     arena: &Arena,
     seq: &ReflowSequence,
@@ -951,6 +977,8 @@ fn lint_line_starting_indent(
     single_indent: &str,
     forced_indents: &[i32],
     starting_indent_compensation_spaces: i32,
+    max_line_length: isize,
+    unindented_points: &mut HashSet<usize>,
 ) -> Option<Vec<ReflowLintResult>> {
     let indent_points = &indent_line.indent_points;
     let initial_point_idx = indent_points[0].idx;
@@ -975,7 +1003,13 @@ fn lint_line_starting_indent(
     }
 
     if initial_point_idx > 0 && initial_point_idx < elem_buffer.len() - 1 {
-        if elem_buffer[initial_point_idx + 1].is_type(arena, seq, "comment") {
+        // A previous line which was left alone for being too long to indent
+        // isn't a location to match.
+        if elem_buffer[initial_point_idx + 1].is_type(arena, seq, "comment")
+            && !indent_points[0]
+                .last_line_break_idx
+                .is_some_and(|idx| unindented_points.contains(&idx))
+        {
             let last_indent = deduce_line_current_indent(
                 arena,
                 elem_buffer,
@@ -991,6 +1025,28 @@ fn lint_line_starting_indent(
         {
             return Some(Vec::new());
         }
+    }
+
+    if let Some(overflow_length) = block_comment_overflow_length(
+        arena,
+        seq,
+        elem_buffer,
+        indent_line,
+        &current_indent,
+        &desired_starting_indent,
+        max_line_length,
+    ) {
+        unindented_points.insert(initial_point_idx);
+        return Some(vec![ReflowLintResult::new(
+            before_anchor,
+            format!(
+                "Expected {}, but the line would be too long ({} > {}).",
+                indent_description(&desired_starting_indent)?,
+                overflow_length,
+                max_line_length
+            ),
+            Vec::new(),
+        )]);
     }
 
     let WorkingElement::Point(initial_point) = &elem_buffer[initial_point_idx] else {
@@ -1247,6 +1303,8 @@ fn lint_line_buffer_indents(
     imbalanced_indent_locs: &[usize],
     starting_indent_compensation_spaces: i32,
     implicit_indent_locs: &BTreeSet<usize>,
+    max_line_length: isize,
+    unindented_points: &mut HashSet<usize>,
 ) -> Option<Vec<ReflowLintResult>> {
     let mut results = lint_line_starting_indent(
         arena,
@@ -1256,6 +1314,8 @@ fn lint_line_buffer_indents(
         single_indent,
         forced_indents,
         starting_indent_compensation_spaces,
+        max_line_length,
+        unindented_points,
     )?;
 
     let (pos_results, new_indents) = lint_line_untaken_positive_indents(
@@ -1393,6 +1453,7 @@ pub(crate) fn reindent(
 
     let mut results: Vec<ReflowLintResult> = Vec::new();
     let mut forced_indents: Vec<i32> = Vec::new();
+    let mut unindented_points: HashSet<usize> = HashSet::new();
 
     for line in &lines {
         let compensate_spaces = if !indentation_align_following.is_empty() {
@@ -1410,6 +1471,8 @@ pub(crate) fn reindent(
             &imbalanced_indent_locs,
             compensate_spaces,
             &implicit_indent_locs,
+            config.max_line_length,
+            &mut unindented_points,
         )?;
         results.extend(line_results);
     }

@@ -796,6 +796,7 @@ class ReflowSequence:
             skip_implicit_indents_in=self.reflow_config.skip_implicit_indents_in,
             implicit_indents=self.reflow_config.implicit_indents,
             ignore_comment_lines=self.reflow_config.ignore_comment_lines,
+            max_line_length=self.reflow_config.max_line_length,
             indentation_align_following=indentation_align_following,
         )
 

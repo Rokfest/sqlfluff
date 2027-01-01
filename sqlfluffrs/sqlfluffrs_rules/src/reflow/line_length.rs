@@ -85,7 +85,7 @@ impl CoveredIntervals {
 }
 
 /// `reindent._source_char_len`.
-fn source_char_len(
+pub(super) fn source_char_len(
     arena: &Arena,
     seq: &ReflowSequence,
     elements: &[WorkingElement],
