@@ -301,3 +301,76 @@ test_pass_tsql_builtin_type_names_as_aliases:
   configs:
     core:
       dialect: tsql
+
+# --- Oracle: a column definition in CREATE TABLE is not an alias ---
+
+test_pass_oracle_keyword_column_definitions:
+  pass_str: |
+    CREATE TABLE products (
+        name VARCHAR2(35) NOT NULL,
+        type VARCHAR2(20),
+        datetime DATE
+    );
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_keyword_column_definitions_all_policy:
+  fail_str: |
+    CREATE TABLE products (
+        name VARCHAR2(35) NOT NULL,
+        type VARCHAR2(20),
+        datetime DATE
+    );
+  violations:
+    - code: RF04
+      description: Keywords should not be used as identifiers.
+      name: references.keywords
+      start_line_no: 2
+      start_line_pos: 5
+      start_file_pos: 28
+      end_line_no: 2
+      end_line_pos: 9
+      end_file_pos: 32
+      fixes: []
+      warning: false
+    - code: RF04
+      description: Keywords should not be used as identifiers.
+      name: references.keywords
+      start_line_no: 3
+      start_line_pos: 5
+      start_file_pos: 60
+      end_line_no: 3
+      end_line_pos: 9
+      end_file_pos: 64
+      fixes: []
+      warning: false
+    - code: RF04
+      description: Keywords should not be used as identifiers.
+      name: references.keywords
+      start_line_no: 4
+      start_line_pos: 5
+      start_file_pos: 83
+      end_line_no: 4
+      end_line_pos: 13
+      end_file_pos: 91
+      fixes: []
+      warning: false
+  configs:
+    core:
+      dialect: oracle
+    rules:
+      references.keywords:
+        unquoted_identifiers_policy: all
+
+test_fail_oracle_keyword_column_alias:
+  fail_str: SELECT 1 AS name FROM dual
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_keyword_table_alias:
+  fail_str: SELECT x FROM tbl type
+  configs:
+    core:
+      dialect: oracle
