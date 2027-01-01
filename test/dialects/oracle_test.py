@@ -1,4 +1,4 @@
-"""Oracle dialect specific parser rejection tests.
+"""Oracle dialect specific lexer and parser rejection tests.
 
 Verifies that duplicate attributes and mutually-exclusive pairs in Oracle
 physical-attribute segments are rejected at parse time (AnySetOf semantics).
@@ -10,6 +10,7 @@ test/fixtures/dialects/oracle/ per project convention.
 import pytest
 
 from sqlfluff.core import Linter
+from sqlfluff.core.parser import PyLexer
 
 
 def _violations(sql: str) -> list:
@@ -161,3 +162,78 @@ def test_inmemory_subclauses_rejected(sql: str) -> None:
 def test_index_physical_attrs_rejected(sql: str) -> None:
     """Duplicate or mutually-exclusive index physical attributes must produce a parse violation."""
     assert _violations(sql) != [], f"Expected violations but got none for:\n{sql}"
+
+
+_COMMAND_TYPES = ("prompt_command", "accept_command", "remark_command")
+
+
+def _commands(sql: str) -> list[str]:
+    """The SQL*Plus free text commands lexed from `sql`."""
+    segments, _ = PyLexer(dialect="oracle").lex(sql)
+    return [s.raw for s in segments if s.is_type(*_COMMAND_TYPES)]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "PROMPT",
+        "PROMPT it's done",
+        "prompt hello (there); it's done",
+        "Prompt---",
+        "ACCEPT v PROMPT 'Enter; value'",
+        "acc v",
+        "REM it's a remark",
+        "remark (unbalanced",
+    ],
+)
+@pytest.mark.parametrize(
+    "before",
+    [
+        "",
+        "  ",
+        "SELECT 1 FROM dual;\n",
+        "SELECT 1 FROM dual; ",
+        "SELECT 1 FROM dual\n/\n",
+        "BEGIN\n  NULL;\nEND;\n/\n",
+        "CREATE OR REPLACE PROCEDURE p IS BEGIN NULL; END;\n/\n",
+        "SET SCAN OFF\n",
+        "-- comment\n",
+        "/* comment */\n",
+        "PROMPT first\n",
+    ],
+)
+def test_sqlplus_command_at_statement_start(before: str, command: str) -> None:
+    """A command takes the rest of its line where a statement could start."""
+    assert _commands(f"{before}{command}\r\nSELECT 1 FROM dual;")[-1] == command
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT x FROM PROMPT_LOG;",
+        "SELECT acc FROM t\nWHERE x = 1;",
+        "SELECT a, rem FROM t\nWHERE x = 1;",
+        "SELECT a,\n    rem\nFROM t;",
+        "SELECT a\n/ rem\nFROM t;",
+        "UPDATE t\nSET\nacc = 1;",
+        "SET ECHO OFF\nSELECT\nacc FROM t;",
+        "BEGIN\n    NULL;\n    rem := 1;\n    acc := 2;\nEND;",
+        "DECLARE\n    x NUMBER;\n    acc NUMBER;\nBEGIN NULL; END;",
+        "CREATE OR REPLACE PACKAGE p AS\n    x NUMBER;\n    rem NUMBER;\nEND;",
+        "CREATE TABLE t (\n    acc NUMBER,\n    rem NUMBER\n);",
+        "WITH a AS (SELECT 1 FROM dual)\nSELECT\nrem FROM a;",
+        "(\nSELECT\nrem FROM t);",
+        "prompt_log.write(1);",
+        # An unlexable character is code too, so `rem` doesn't start its line.
+        "\u00a7 rem x",
+        "WITH FUNCTION f RETURN NUMBER IS\n"
+        "    x NUMBER;\n"
+        "    rem NUMBER;\n"
+        "BEGIN RETURN 1; END;\n"
+        "SELECT f FROM dual;",
+        "REMOVE_ROWS;",
+    ],
+)
+def test_sqlplus_command_words_inside_statement(sql: str) -> None:
+    """Inside a statement the command words are ordinary words."""
+    assert _commands(sql) == []

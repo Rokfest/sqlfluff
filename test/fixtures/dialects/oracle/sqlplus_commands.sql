@@ -36,3 +36,41 @@ BEGIN
     NULL;
 END;
 /
+
+-- Command words and names which start with them, inside statements.
+SELECT x FROM PROMPT_LOG;
+
+SELECT acc FROM t
+WHERE x = 1;
+
+SELECT a, rem FROM t
+WHERE x = 1;
+
+SELECT prompt, accept, remark FROM t;
+
+-- The same words at the start of a continuation line.
+SELECT
+    acc,
+    rem,
+    prompt
+FROM
+    accept
+WHERE
+    rem = 1;
+
+BEGIN
+    acc := 1;
+    rem := 2;
+END;
+/
+
+-- Commands at the start of a statement, in either case.
+prompt hello there
+PROMPT it's done
+Prompt (1/2); it's done
+accept my_var prompt 'Enter a value'
+acc other_var
+remark it's a comment
+rem another (comment);
+SELECT 1 FROM dual;
+rem after a semicolon

@@ -25,6 +25,8 @@ use itertools::multipeek;
 
 mod client_script;
 use client_script::ClientScriptLexer;
+mod statement_start;
+use statement_start::StatementStartTracker;
 #[cfg(feature = "python")]
 mod python_materialize;
 
@@ -342,12 +344,23 @@ impl Lexer {
         }
 
         let mut element_buffer = Vec::with_capacity(input.len());
+        let mut tracker = self
+            .matchers
+            .iter()
+            .find_map(|matcher| matcher.statement_start)
+            .map(StatementStartTracker::new);
 
         while !input.is_empty() {
+            let at_statement_start = tracker
+                .as_ref()
+                .is_some_and(StatementStartTracker::at_statement_start);
             if let Some((elements, match_length)) = self
-                .lex_match(input)
+                .match_at(input, at_statement_start)
                 .or_else(|| self.last_resort_lexer.scan_match(input))
             {
+                if let Some(tracker) = tracker.as_mut() {
+                    elements.iter().for_each(|element| tracker.feed(element));
+                }
                 element_buffer.extend(elements);
                 input = &input[match_length..];
             } else {
@@ -361,9 +374,19 @@ impl Lexer {
         element_buffer
     }
 
+    /// Match the start of `input`, taking it to be inside a statement.
     pub fn lex_match<'a>(&'a self, input: &'a str) -> Option<(Vec<LexedElement<'a>>, usize)> {
+        self.match_at(input, false)
+    }
+
+    fn match_at<'a>(
+        &'a self,
+        input: &'a str,
+        at_statement_start: bool,
+    ) -> Option<(Vec<LexedElement<'a>>, usize)> {
         self.matchers
             .iter()
+            .filter(|matcher| at_statement_start || matcher.statement_start.is_none())
             .find_map(|matcher| matcher.scan_match(input))
     }
 

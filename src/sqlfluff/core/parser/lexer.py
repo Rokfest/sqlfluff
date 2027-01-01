@@ -362,6 +362,107 @@ class RegexLexer(StringLexer):
         return None
 
 
+# Lexer matchers which produce non-code, besides `StatementStartLexer` ones.
+_NON_CODE_MATCHERS = frozenset(
+    {"whitespace", "newline", "inline_comment", "block_comment"}
+)
+
+
+class StatementStartLexer(RegexLexer):
+    """A RegexLexer which only matches where a new statement could start.
+
+    For commands of a command-line client, which take the rest of their line
+    as free text, and are ordinary words anywhere else. `sql_starters`,
+    `block_starters`, `block_objects` and `object_modifiers` describe the
+    statements of the dialect (see `StatementStartTracker`).
+    """
+
+    def __init__(
+        self,
+        name: str,
+        template: str,
+        segment_class: type[RawSegment],
+        sql_starters: frozenset[str],
+        block_starters: frozenset[str],
+        block_objects: frozenset[str],
+        object_modifiers: frozenset[str],
+    ) -> None:
+        super().__init__(name, template, segment_class)
+        self.sql_starters = sql_starters
+        self.block_starters = block_starters
+        self.block_objects = block_objects
+        self.object_modifiers = object_modifiers
+
+
+class StatementStartTracker:
+    """Follows the lexed elements to know where a statement could start.
+
+    A statement is open from its first word, if that is a SQL starter, until a
+    `;`, or a `/` alone on its line. A block (which holds its own `;`) is only
+    closed by the `/`. A line starting with any other word (such as another
+    client command) opens nothing.
+
+    The Rust lexer has the same tracker.
+    """
+
+    def __init__(self, rules: StatementStartLexer) -> None:
+        self.rules = rules
+        # One of None, "statement" or "block", or while the words so far don't
+        # yet tell which: "create", "with" or "with_object".
+        self.open: Optional[str] = None
+        self.line_start = True
+        self.slash_pending = False
+
+    @property
+    def at_statement_start(self) -> bool:
+        """Whether a new statement could start at the current position."""
+        return self.open is None and self.line_start
+
+    def feed(self, element: LexedElement) -> None:
+        """Take the next lexed element into account."""
+        matcher = element.matcher
+        if matcher.name in _NON_CODE_MATCHERS or isinstance(
+            matcher, StatementStartLexer
+        ):
+            if "\n" in element.raw:
+                if self.slash_pending:
+                    self.open = None
+                    self.slash_pending = False
+                self.line_start = True
+            return
+
+        rules = self.rules
+        word = element.raw.upper()
+        line_start, self.line_start = self.line_start, False
+        self.slash_pending = word == "/" and line_start
+        if self.slash_pending:
+            return
+        if word == ";":
+            if self.open != "block":
+                self.open = None
+            self.line_start = True
+        elif self.open == "create":
+            if word in rules.block_objects:
+                self.open = "block"
+            elif word not in rules.object_modifiers:
+                self.open = "statement"
+        elif self.open == "with":
+            is_object = word in ("FUNCTION", "PROCEDURE")
+            self.open = "with_object" if is_object else "statement"
+        elif self.open == "with_object":
+            # A CTE of that name is followed by `AS` or its column list.
+            self.open = "statement" if word in ("AS", "(") else "block"
+        elif self.open is None and line_start:
+            if word in rules.block_starters:
+                self.open = "block"
+            elif word == "CREATE":
+                self.open = "create"
+            elif word == "WITH":
+                self.open = "with"
+            elif word in rules.sql_starters:
+                self.open = "statement"
+
+
 def _handle_zero_length_slice(
     tfs: TemplatedFileSlice,
     next_tfs: Optional[TemplatedFileSlice],
@@ -816,9 +917,17 @@ class PyLexer:
             )
             return client_lexer.lex(str_buff)
 
+        tracker = next(
+            (
+                StatementStartTracker(matcher)
+                for matcher in self.lexer_matchers
+                if isinstance(matcher, StatementStartLexer)
+            ),
+            None,
+        )
         element_buffer: list[LexedElement] = []
         while True:
-            res = self.lex_match(str_buff, self.lexer_matchers)
+            res = self.lex_match(str_buff, self.lexer_matchers, tracker)
             element_buffer += res.elements
             if res.forward_string:
                 resort_res = self.last_resort_lexer.match(res.forward_string)
@@ -833,6 +942,9 @@ class PyLexer:
                     )
                 str_buff = resort_res.forward_string
                 element_buffer += resort_res.elements
+                if tracker:
+                    for element in resort_res.elements:
+                        tracker.feed(element)
             else:  # pragma: no cover TODO?
                 break
         return element_buffer
@@ -882,17 +994,32 @@ class PyLexer:
         return violations
 
     @staticmethod
-    def lex_match(forward_string: str, lexer_matchers: list[StringLexer]) -> LexMatch:
-        """Iteratively match strings using the selection of submatchers."""
+    def lex_match(
+        forward_string: str,
+        lexer_matchers: list[StringLexer],
+        tracker: Optional[StatementStartTracker] = None,
+    ) -> LexMatch:
+        """Iteratively match strings using the selection of submatchers.
+
+        Without a `tracker`, the string is taken to be inside a statement, so
+        a `StatementStartLexer` never matches.
+        """
         elem_buff: list[LexedElement] = []
         while True:
             if len(forward_string) == 0:
                 return LexMatch(forward_string, elem_buff)
             for matcher in lexer_matchers:
+                if isinstance(matcher, StatementStartLexer) and not (
+                    tracker and tracker.at_statement_start
+                ):
+                    continue
                 res = matcher.match(forward_string)
                 if res.elements:
                     # If we have new segments then whoop!
                     elem_buff += res.elements
+                    if tracker:
+                        for element in res.elements:
+                            tracker.feed(element)
                     forward_string = res.forward_string
                     # Cycle back around again and start with the top
                     # matcher again.
