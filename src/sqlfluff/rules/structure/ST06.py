@@ -73,6 +73,9 @@ _EXPORT_TYPES = frozenset(
         "copy_into_location_statement",
         "export_statement",
         "unload_statement",
+        # T-SQL and Redshift ``CREATE EXTERNAL TABLE ... AS SELECT`` write files.
+        "create_external_table_as_select_statement",
+        "create_external_table_statement",
         "insert_overwrite_directory_statement",
         "insert_overwrite_directory_hive_fmt_statement",
         "from_insert_clause",
@@ -271,7 +274,10 @@ def _is_row_comparison_subquery(select: BaseSegment) -> bool:
 def _has_wildcard_target(select: BaseSegment) -> bool:
     """Return whether ``select`` has a wildcard among its targets."""
     clause = select.get_child("select_clause")
-    return clause is not None and any(
+    if clause is None:
+        # A ``FROM``-first query without ``SELECT`` selects every column.
+        return select.get_child("from_clause") is not None
+    return any(
         target.get_child("wildcard_expression")
         for target in clause.get_children("select_clause_element")
     )
@@ -315,6 +321,11 @@ def _binds_by_position(segment: BaseSegment) -> bool:
     # A wildcard passes the order of the shared ``FROM`` source on to its target.
     if segment.is_type("from_insert_statement"):
         return _has_wildcard_insert(segment)
+    # In ``WITH ... INSERT`` the target is a sibling of the CTEs it reads.
+    if segment.is_type("with_compound_statement") and any(
+        child.is_type("insert_statement", *_EXPORT_TYPES) for child in segment.segments
+    ):
+        return True
     return (
         segment.is_type(*_EXPORT_TYPES)
         or _is_cursor_query_owner(segment)

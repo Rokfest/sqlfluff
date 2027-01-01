@@ -1513,3 +1513,32 @@ test_fail_from_insert_source_subquery_still_reordered:
     FROM (SELECT x, max(d) AS m FROM w) AS s
     INSERT OVERWRITE DIRECTORY '/x'
     SELECT upper(x) AS u, m;
+
+test_pass_create_external_table_as_select_tsql:
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    CREATE EXTERNAL TABLE x WITH (LOCATION='/p', DATA_SOURCE=d, FILE_FORMAT=f)
+    AS SELECT upper(a) AS u, b FROM t;
+
+test_pass_create_external_table_as_select_redshift:
+  configs:
+    core:
+      dialect: redshift
+  pass_str: |
+    CREATE EXTERNAL TABLE s.x STORED AS PARQUET LOCATION 's3://b'
+    AS SELECT upper(a) AS u, b FROM t;
+
+test_fail_with_insert_overwrite_directory_unpassed_cte_reordered:
+  configs:
+    core:
+      dialect: sparksql
+  fail_str: |
+    WITH c AS (SELECT max(d) AS m, x FROM w)
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT x, m FROM c;
+  fix_str: |
+    WITH c AS (SELECT x, max(d) AS m FROM w)
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT x, m FROM c;
