@@ -304,6 +304,10 @@ class Rule_RF06(BaseRule):
             regex.IGNORECASE,
         ):
             return None
+        # Words the engine can't take as a name without quotes, but which the
+        # grammar doesn't reserve, like `table` in PostgreSQL.
+        if identifier_contents.upper() in context.dialect.sets("quoted_only_keywords"):
+            return None
         # Unquoted, a name like `1e5` or `0x1F` in MySQL matches the pattern above,
         # but the lexer reads it as a number, so the reference would become a
         # literal: `SELECT 1e5` selects 100000, not the column.

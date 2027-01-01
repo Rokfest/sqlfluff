@@ -136,6 +136,13 @@ duckdb_dialect.sets("unreserved_keywords").difference_update(
     ["DESCRIBE", "QUALIFY", "SHOW"]
 )
 
+# Keywords outside `reserved_keywords` that DuckDB 2.0.1 can't take unquoted as
+# a column or table name. `COLLATION` and the reserved `TABLE` come from
+# PostgreSQL.
+duckdb_dialect.sets("quoted_only_keywords").update(
+    ["ANTI", "ASOF", "AT", "BY", "GLOB", "POSITIONAL", "SEMI", "UNPACK"]
+)
+
 # Add plural datetime units for interval expressions
 # DuckDB supports both singular and plural forms (e.g., DAY and DAYS)
 # Note: ANSI has MILLISECOND (singular), PostgreSQL adds MILLISECONDS and

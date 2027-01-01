@@ -1181,3 +1181,38 @@ test_pass_clickhouse_single_quoted_strings:
   configs:
     core:
       dialect: clickhouse
+
+test_pass_postgres_reserved_names_remain_quoted:
+  # PostgreSQL can't take these unquoted as the name of a column or table.
+  pass_str: SELECT "table", "collation", "TABLE" FROM "table"
+  configs:
+    core:
+      dialect: postgres
+    rules:
+      references.quoting:
+        case_sensitive: false
+
+test_pass_duckdb_reserved_names_remain_quoted:
+  # DuckDB can't take these unquoted as the name of a column or table.
+  pass_str: |
+    SELECT
+        "anti", "asof", "at", "by", "collation", "glob", "positional",
+        "semi", "table", "unpack"
+    FROM "table"
+  configs:
+    core:
+      dialect: duckdb
+
+test_fail_postgres_ordinary_name_beside_reserved_name:
+  fail_str: SELECT "table", "tables" FROM t
+  fix_str: SELECT "table", tables FROM t
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_duckdb_ordinary_name_beside_reserved_name:
+  fail_str: SELECT "table", "tables" FROM t
+  fix_str: SELECT "table", tables FROM t
+  configs:
+    core:
+      dialect: duckdb

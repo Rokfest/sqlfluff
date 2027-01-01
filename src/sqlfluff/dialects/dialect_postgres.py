@@ -411,6 +411,11 @@ postgres_dialect.sets("cannot_be_type_keywords").update(
     get_keywords(postgres_keywords, "non-reserved-(cannot-be-function-or-type)")
 )
 
+# PostgreSQL reserves these for column and table names, but they aren't in
+# `reserved_keywords` because the grammar still has to parse them unquoted.
+# RF06 keeps the quotes on them.
+postgres_dialect.sets("quoted_only_keywords").update(["COLLATION", "TABLE"])
+
 # `SOURCE` and `TARGET` are not PostgreSQL keywords in general, but the
 # `MERGE ... WHEN NOT MATCHED BY {SOURCE,TARGET}` clauses (added in PostgreSQL
 # 17) need them. Register them as unreserved so they remain usable as ordinary
