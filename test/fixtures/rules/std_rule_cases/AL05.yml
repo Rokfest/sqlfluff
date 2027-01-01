@@ -1025,6 +1025,55 @@ test_fail_duckdb_struct_field_of_other_name:
     core:
       dialect: duckdb
 
+test_pass_sparksql_struct_field_of_aliased_table:
+  # `t.col.field` is alias `t`, column `col`, struct field `field`.
+  pass_str: |
+    SELECT t.col.field FROM tbl AS t
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_sparksql_unused_alias:
+  fail_str: |
+    SELECT col.field FROM tbl AS t
+  fix_str: |
+    SELECT col.field FROM tbl
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_databricks_struct_field_of_aliased_table:
+  pass_str: |
+    SELECT t.col.field FROM tbl AS t
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_databricks_unused_alias:
+  fail_str: |
+    SELECT col.field FROM tbl AS t
+  fix_str: |
+    SELECT col.field FROM tbl
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_clickhouse_tuple_element_of_aliased_table:
+  pass_str: |
+    SELECT t.col.field FROM tbl AS t
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_clickhouse_unused_alias:
+  fail_str: |
+    SELECT col.field FROM tbl AS t
+  fix_str: |
+    SELECT col.field FROM tbl
+  configs:
+    core:
+      dialect: clickhouse
+
 test_pass_exasol_naked_select_double_quoted_table:
   pass_str: |
     SELECT a.col_1

@@ -103,8 +103,16 @@ class Rule_AL05(BaseRule):
     # `alias.column.field`, so the first part is also counted as a possible use
     # of an alias. Otherwise the fix would delete an alias that the query needs.
     # https://duckdb.org/docs/stable/sql/data_types/struct#dot-notation-order-of-operations
+    # https://spark.apache.org/docs/latest/sql-ref-name-resolution.html
+    # https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-name-resolution
+    # ClickHouse documents both halves: `alias.column` and `tuple.element`.
+    # https://clickhouse.com/docs/sql-reference/syntax
+    # https://clickhouse.com/docs/sql-reference/data-types/tuple
     _dialects_with_struct_field_access = [
+        "clickhouse",
+        "databricks",
         "duckdb",
+        "sparksql",
     ]
     is_fix_compatible = True
 
