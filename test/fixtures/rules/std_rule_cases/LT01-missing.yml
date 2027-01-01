@@ -285,3 +285,43 @@ test_fail_postgres_psql_variable_excess_space_before_colon:
   configs:
     core:
       dialect: postgres
+
+test_fail_hive_set_hyphenated_value:
+  # The hyphen is part of the value, not a minus sign.
+  fail_str: SET mapred.job.name=my-job;
+  fix_str: SET mapred.job.name = my-job;
+  configs:
+    core:
+      dialect: hive
+
+test_pass_hive_set_hyphenated_name:
+  pass_str: SET hivevar:my-var.final-merge = a-b-c;
+  configs:
+    core:
+      dialect: hive
+
+test_fail_hive_select_subtraction:
+  fail_str: SELECT a-b
+  fix_str: SELECT a - b
+  configs:
+    core:
+      dialect: hive
+
+test_pass_flink_set_hyphenated_name:
+  pass_str: SET table.local-time-zone = UTC;
+  configs:
+    core:
+      dialect: flink
+
+test_pass_flink_set_hyphenated_value:
+  pass_str: SET pipeline.name = my-job;
+  configs:
+    core:
+      dialect: flink
+
+test_fail_flink_select_subtraction:
+  fail_str: SELECT a-b
+  fix_str: SELECT a - b
+  configs:
+    core:
+      dialect: flink

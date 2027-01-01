@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: b7cb1fa33b713bbabe618be286b4ba6c9db194b55001f9d40cd91219fee2b3b8
+_hash: 522295832f978b495f7246fa247c54d74001fc510e324018d436c1bbbaa559a1
 file:
 - statement:
     use_statement:
@@ -50,25 +50,27 @@ file:
 - statement_terminator: ;
 - statement:
     reset_statement:
-    - keyword: RESET
-    - naked_identifier: table
-    - dot: .
-    - naked_identifier: local
-    - binary_operator: '-'
-    - naked_identifier: time
-    - binary_operator: '-'
-    - naked_identifier: zone
+      keyword: RESET
+      naked_identifier: table
+      dot: .
+      hyphenated_property_name:
+      - naked_identifier: local
+      - binary_operator: '-'
+      - naked_identifier: time
+      - binary_operator: '-'
+      - naked_identifier: zone
 - statement_terminator: ;
 - statement:
     set_statement:
     - keyword: SET
     - naked_identifier: table
     - dot: .
-    - naked_identifier: local
-    - binary_operator: '-'
-    - naked_identifier: time
-    - binary_operator: '-'
-    - naked_identifier: zone
+    - hyphenated_property_name:
+      - naked_identifier: local
+      - binary_operator: '-'
+      - naked_identifier: time
+      - binary_operator: '-'
+      - naked_identifier: zone
     - comparison_operator:
         raw_comparison_operator: '='
     - naked_identifier: UTC
