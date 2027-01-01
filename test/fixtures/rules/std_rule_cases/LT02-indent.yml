@@ -3212,14 +3212,77 @@ test_pass_from_values_bracketed_implicit_allow:
     SELECT *
     FROM (
         VALUES
-            (1, 'something'),
-            (2, 'something')
+        (1, 'something'),
+        (2, 'something')
     );
   configs:
     core:
       dialect: snowflake
     indentation:
       implicit_indents: allow
+
+test_pass_bracketed_values_rows_level_with_keyword:
+  # The brackets already indent, so rows line up with VALUES.
+  pass_str: |
+    WITH cte_example (col1, col2) AS (
+      SELECT
+        $1
+        , $2
+      FROM (
+        VALUES
+        ('value1', 'value2')
+      )
+    )
+    SELECT * FROM cte_example
+    ;
+  configs:
+    core:
+      dialect: snowflake
+    indentation:
+      tab_space_size: 2
+      implicit_indents: require
+    layout:
+      type:
+        comma:
+          line_position: leading
+
+test_fail_bracketed_values_rows_indented_under_keyword:
+  fail_str: |
+    SELECT *
+    FROM (
+        VALUES
+            (1, 2),
+            (3, 4)
+    ) AS t (a, b)
+    INNER JOIN (
+        VALUES
+            (1, 2)
+    ) AS u (a, b)
+        ON t.a = u.a;
+  fix_str: |
+    SELECT *
+    FROM (
+        VALUES
+        (1, 2),
+        (3, 4)
+    ) AS t (a, b)
+    INNER JOIN (
+        VALUES
+        (1, 2)
+    ) AS u (a, b)
+        ON t.a = u.a;
+
+test_pass_bracketed_values_template_block:
+  # Only the indent of VALUES is dropped, not that of a template block.
+  pass_str: |
+    SELECT *
+    FROM (
+        VALUES
+        {% if true %}
+            (1, 2),
+        {% endif %}
+        (3, 4)
+    ) AS t (a, b);
 
 test_pass_ansi_values_rows_indented:
   # VALUES rows nest one level under the VALUES keyword, like any clause.

@@ -288,6 +288,52 @@ fn is_point_segment(arena: &Arena, seg: NodeId) -> bool {
     }
 }
 
+/// Python's `_is_bracketed_values_indent`: the indent or dedent of a bracketed
+/// `VALUES` used as a table, which the brackets already indent.
+fn is_bracketed_values_indent(
+    arena: &Arena,
+    seg: NodeId,
+    depth_info: &DepthInfo,
+    before: &[(NodeId, DepthInfo)],
+) -> bool {
+    // Indents from template blocks are kept.
+    if !arena.is_type(seg, "indent") || arena.block_uuid(seg).is_some() {
+        return false;
+    }
+    // An arena rebuilt after a fix has no `block_uuid`. The indents of
+    // `VALUES` directly follow code; those of template blocks don't.
+    let previous = before
+        .iter()
+        .rev()
+        .find(|(id, _)| !arena.is_type(*id, "indent"));
+    if !previous.is_some_and(|(id, _)| arena.is_code(*id)) {
+        return false;
+    }
+    let has = |types: &[String], target: &str| types.iter().any(|t| t == target);
+    let Some((parent, outer)) = depth_info.stack_class_types.split_last() else {
+        return false;
+    };
+    if !has(parent, "values_clause") {
+        return false;
+    }
+    // Which wrapper owns the brackets depends on the dialect and on the alias.
+    let (mut bracketed, mut element) = (false, false);
+    for types in outer.iter().rev() {
+        let is_bracketed = has(types, "bracketed");
+        let is_element = has(types, "from_expression_element");
+        if !(is_bracketed
+            || is_element
+            || has(types, "table_expression")
+            || has(types, "from_expression"))
+        {
+            break;
+        }
+        bracketed |= is_bracketed;
+        element |= is_element;
+    }
+    bracketed && element
+}
+
 /// Python's `str.isspace` for one char: Rust's `White_Space` plus the
 /// information separators U+001C to U+001F.
 fn py_isspace(c: char) -> bool {
@@ -311,8 +357,11 @@ pub(crate) fn build(arena: &Arena, config: &ReflowConfig) -> ReflowSequence {
     let depth_map = std::mem::take(&mut b.depth_map);
     let mut elements = Vec::with_capacity(depth_map.len());
     let mut buff: Vec<NodeId> = Vec::new();
-    for (seg, depth_info) in &depth_map {
+    for (i, (seg, depth_info)) in depth_map.iter().enumerate() {
         if is_point_segment(arena, *seg) {
+            if is_bracketed_values_indent(arena, *seg, depth_info, &depth_map[..i]) {
+                continue;
+            }
             buff.push(*seg);
             continue;
         }
