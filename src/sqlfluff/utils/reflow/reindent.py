@@ -1936,17 +1936,20 @@ def _follows_inline_comment(elements: ReflowSequenceType, idx: int) -> bool:
     Removing such a line break would pull the following code into the comment.
     Any comment other than a block comment runs to the end of its line.
     """
-    for elem in reversed(elements[:idx]):
-        if isinstance(elem, ReflowBlock):
-            segment = elem.segments[0]
-            # Skip over empty blocks (e.g. placeholders for template tags).
-            if segment.raw:
-                return segment.is_type("comment") and not segment.is_type(
-                    "block_comment"
-                )
-        elif elem.num_newlines():
-            break
-    return False
+    # Skip over empty blocks (e.g. placeholders for template tags).
+    previous = next(
+        (
+            elem.segments[0]
+            for elem in reversed(elements[:idx])
+            if isinstance(elem, ReflowBlock) and elem.segments[0].raw
+        ),
+        None,
+    )
+    return (
+        previous is not None
+        and previous.is_type("comment")
+        and not previous.is_type("block_comment")
+    )
 
 
 def _convert_newlines_to_spaces(

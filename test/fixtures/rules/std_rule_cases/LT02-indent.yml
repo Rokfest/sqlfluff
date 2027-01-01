@@ -2217,6 +2217,21 @@ test_require_implicit_indents_keeps_break_after_inline_comment:
     indentation:
       implicit_indents: require
 
+test_require_implicit_indents_keeps_break_after_comment_and_template_tag:
+  # The tag renders to nothing, but the comment still ends at the line break.
+  pass_str: |
+    SELECT n
+    FROM (
+        SELECT count(*) AS n
+        FROM orders, -- every order {% set a = 1 %}
+            days
+    ) AS totals
+  configs:
+    core:
+      dialect: duckdb
+    indentation:
+      implicit_indents: require
+
 test_require_implicit_indents_removes_break_without_comment:
   fail_str: |
     SELECT n
