@@ -124,6 +124,22 @@ test_pass_sparksql_multi_units_interval_minus:
     core:
       dialect: sparksql
 
+test_pass_oracle_size_prefix:
+  # The unit of a size is part of the value.
+  pass_str: |
+    CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140K NEXT 360K);
+    CREATE TABLE u (id NUMBER) STORAGE (INITIAL 64M);
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_oracle_spacing_around_size:
+  fail_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL  140K  NEXT 360K);
+  fix_str: CREATE TABLE t (id NUMBER) STORAGE (INITIAL 140K NEXT 360K);
+  configs:
+    core:
+      dialect: oracle
+
 test_fail_old_python_test:
   fail_str: SELECT a +'b'+'c' FROM tbl;
   fix_str: SELECT a + 'b' + 'c' FROM tbl;
