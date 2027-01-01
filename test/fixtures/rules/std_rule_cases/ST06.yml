@@ -208,6 +208,162 @@ test_pass_copy_into_snowflake:
     core:
       dialect: snowflake
 
+test_pass_cursor_query_tsql:
+  pass_str: |
+    DECLARE c CURSOR FOR
+    SELECT OBJECT_SCHEMA_NAME(object_id) AS s, name FROM sys.tables;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_cursor_query_insensitive_tsql:
+  pass_str: |
+    DECLARE c INSENSITIVE CURSOR FOR SELECT a + 1, b FROM t;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_cursor_variable_query_tsql:
+  pass_str: |
+    SET @c = CURSOR FOR (SELECT a + 1, b FROM t);
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_cursor_query_mysql:
+  pass_str: |
+    DECLARE c CURSOR FOR SELECT a + 1, b FROM t;
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_cursor_query_greenplum:
+  pass_str: |
+    DECLARE c CURSOR FOR SELECT a + 1, b FROM t;
+  configs:
+    core:
+      dialect: greenplum
+
+test_pass_cursor_query_snowflake:
+  pass_str: |
+    BEGIN
+      LET c CURSOR FOR SELECT a + 1, b FROM t;
+    END;
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_cursor_declaration_oracle:
+  pass_str: |
+    DECLARE
+      CURSOR c IS SELECT a + 1, b FROM t;
+    BEGIN
+      NULL;
+    END;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_open_cursor_for_query_oracle:
+  pass_str: |
+    OPEN c FOR SELECT a + 1, b FROM t;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_cursor_wildcard_over_cte_tsql:
+  # The wildcard passes the CTE's column order on to the cursor.
+  pass_str: |
+    DECLARE c CURSOR FOR
+    WITH w AS (SELECT a + 1 AS x, b FROM t) SELECT * FROM w;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_cursor_wildcard_over_subquery_tsql:
+  pass_str: |
+    DECLARE c CURSOR FOR
+    SELECT * FROM (SELECT * FROM (SELECT a + 1 AS x, b FROM t) AS s) AS u;
+  configs:
+    core:
+      dialect: tsql
+
+test_pass_select_into_variables_mysql:
+  pass_str: |
+    SELECT a + 1, b INTO @x, @y FROM t;
+    SELECT a + 1, b FROM t INTO @x, @y;
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_select_into_variables_mariadb:
+  pass_str: |
+    SELECT a + 1, b FROM t INTO @x, @y;
+  configs:
+    core:
+      dialect: mariadb
+
+test_pass_select_into_variables_snowflake:
+  pass_str: |
+    SELECT a + 1, b INTO :x, :y FROM t;
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_select_into_variables_oracle:
+  pass_str: |
+    SELECT a + 1, b INTO x, y FROM t;
+    SELECT a + 1, b BULK COLLECT INTO x, y FROM t;
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_select_into_outfile_mysql:
+  pass_str: |
+    SELECT a + 1, b INTO OUTFILE '/tmp/x' FROM t;
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_select_into_outfile_clickhouse:
+  pass_str: |
+    SELECT a + 1, b FROM t INTO OUTFILE '/tmp/x';
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_cursor_cte_and_subquery_still_reordered:
+  fail_str: |
+    DECLARE c CURSOR FOR
+    WITH w AS (SELECT a + 1 AS x, b FROM t)
+    SELECT x + 1, b
+    FROM (SELECT a + 1 AS x, b FROM w) AS s
+    WHERE EXISTS (SELECT a + 1, b FROM t);
+  fix_str: |
+    DECLARE c CURSOR FOR
+    WITH w AS (SELECT b, a + 1 AS x FROM t)
+    SELECT x + 1, b
+    FROM (SELECT b, a + 1 AS x FROM w) AS s
+    WHERE EXISTS (SELECT b, a + 1 FROM t);
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_select_into_cte_and_subquery_still_reordered:
+  fail_str: |
+    WITH w AS (SELECT a + 1 AS x, b FROM t)
+    SELECT x + 1, b INTO @x, @y
+    FROM (SELECT a + 1 AS x, b FROM w) AS s
+    WHERE EXISTS (SELECT a + 1, b FROM t);
+  fix_str: |
+    WITH w AS (SELECT b, a + 1 AS x FROM t)
+    SELECT x + 1, b INTO @x, @y
+    FROM (SELECT b, a + 1 AS x FROM w) AS s
+    WHERE EXISTS (SELECT b, a + 1 FROM t);
+  configs:
+    core:
+      dialect: mysql
+
 test_fail_update_where_subquery_still_reordered:
   fail_str: |
     UPDATE t SET a = 1 WHERE EXISTS (SELECT max(w), x FROM s GROUP BY x);

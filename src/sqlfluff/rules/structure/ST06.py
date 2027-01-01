@@ -55,6 +55,24 @@ _COLUMN_LIST_PASSTHROUGH_TYPES = frozenset(
         "set_expression",
     }
 )
+# Clauses which take a query's values by position, into variables or a file.
+_INTO_CLAUSE_TYPES = frozenset(
+    {
+        "into_clause",
+        "bulk_collect_into_clause",
+        "into_outfile_clause",
+    }
+)
+# Wrappers between a cursor or ``INTO`` and the query whose columns it reads.
+_POSITIONAL_PASSTHROUGH_TYPES = _SELECT_STATEMENT_TYPES | frozenset(
+    {
+        "bracketed",
+        "statement",
+        "table_expression",
+        "with_compound_statement",
+        "set_expression",
+    }
+)
 _SIMPLE_DIRECT_TYPES = frozenset(
     {
         "object_reference",
@@ -232,6 +250,66 @@ def _is_row_comparison_subquery(select: BaseSegment) -> bool:
         if not parent.is_type("bracketed", "with_compound_statement"):
             return False
         select = parent
+    return False  # pragma: no cover
+
+
+def _has_wildcard_target(select: BaseSegment) -> bool:
+    """Return whether ``select`` has a wildcard among its targets."""
+    clause = select.get_child("select_clause")
+    return clause is not None and any(
+        target.get_child("wildcard_expression")
+        for target in clause.get_children("select_clause_element")
+    )
+
+
+def _is_cursor_query_owner(segment: BaseSegment) -> bool:
+    """Return whether a query directly inside ``segment`` is a cursor's query."""
+    # ``OPEN c FOR <query>`` opens a cursor without the ``CURSOR`` keyword.
+    return segment.is_type("open_for_statement") or any(
+        child.is_type("keyword") and child.raw_upper == "CURSOR"
+        for child in segment.segments
+    )
+
+
+def _is_read_by_position(parent_stack: tuple[BaseSegment, ...]) -> bool:
+    """Return whether a cursor or ``INTO`` reads the query's columns by position.
+
+    ``parent_stack`` ends with the query being checked. A subquery or CTE is
+    only bound by position if a wildcard passes its columns on.
+    """
+    idx = len(parent_stack) - 1
+    while idx >= 0:
+        segment = parent_stack[idx]
+        if _is_cursor_query_owner(segment) or any(
+            not child.class_types.isdisjoint(_INTO_CLAUSE_TYPES)
+            for child in segment.segments
+        ):
+            return True
+        if segment.is_type("common_table_expression"):
+            name = segment.get_child("identifier")
+            assert name is not None
+            if not any(
+                _has_wildcard_target(select)
+                and any(
+                    ref.raw_upper == name.raw_upper
+                    for ref in select.recursive_crawl("table_reference")
+                )
+                for select in parent_stack[idx - 1].recursive_crawl(
+                    *_SELECT_STATEMENT_TYPES
+                )
+            ):
+                return False
+        elif segment.is_type("from_expression_element"):
+            # Move out to the query which selects from this subquery.
+            while segment.class_types.isdisjoint(_SELECT_STATEMENT_TYPES):
+                idx -= 1
+                segment = parent_stack[idx]
+            if not _has_wildcard_target(segment):
+                return False
+            continue
+        elif segment.class_types.isdisjoint(_POSITIONAL_PASSTHROUGH_TYPES):
+            return False
+        idx -= 1
     return False  # pragma: no cover
 
 
@@ -590,6 +668,10 @@ class Rule_ST06(BaseRule):
 
         # Explicit output names bind directly to this query's target positions.
         if parent_stack and self._has_direct_column_list(parent_stack):
+            return None
+
+        # A cursor or INTO reads this query's output columns by position.
+        if _is_read_by_position(parent_stack):
             return None
 
         # A row comparison binds this query's output columns by position.
