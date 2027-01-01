@@ -834,6 +834,39 @@ class TruncateStatementSegment(BaseSegment):
     )
 
 
+class HyphenatedPropertyNameSegment(BaseSegment):
+    """A hyphenated part of a property name, e.g. `final-merge`.
+
+    The hyphen is part of the name rather than a minus sign.
+    """
+
+    type = "hyphenated_property_name"
+
+    match_grammar = Sequence(
+        Ref("ParameterNameSegment"),
+        AnyNumberOf(
+            Sequence(
+                Ref("MinusSegment"),
+                Ref("ParameterNameSegment"),
+                allow_gaps=False,
+            ),
+            min_times=1,
+        ),
+        allow_gaps=False,
+    )
+
+
+class SetConfigValueSegment(BaseSegment):
+    """The value of a `SET` statement.
+
+    Hive reads it as text, so `my-job` is not a subtraction.
+    """
+
+    type = "set_config_value"
+
+    match_grammar = Sequence(Ref("HiveSetValueGrammar"))
+
+
 class SetStatementSegment(BaseSegment):
     """A `SET` statement.
 
@@ -853,22 +886,15 @@ class SetStatementSegment(BaseSegment):
             # set key = value
             Sequence(
                 Delimited(
-                    Sequence(
+                    OneOf(
+                        Ref("HyphenatedPropertyNameSegment"),
                         Ref("ParameterNameSegment"),
-                        AnyNumberOf(
-                            Sequence(
-                                Ref("MinusSegment"),
-                                Ref("ParameterNameSegment"),
-                                allow_gaps=False,
-                            ),
-                        ),
-                        allow_gaps=False,
                     ),
                     delimiter=OneOf(Ref("DotSegment"), Ref("ColonDelimiterSegment")),
                     allow_gaps=False,
                 ),
                 Ref("RawEqualsSegment"),
-                Ref("HiveSetValueGrammar"),
+                Ref("SetConfigValueSegment"),
             ),
             optional=True,
         ),

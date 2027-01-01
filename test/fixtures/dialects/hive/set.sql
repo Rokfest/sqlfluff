@@ -18,3 +18,5 @@ FROM ${hivevar:schema}.${hivevar:tbl}
 WHERE year BETWEEN ${datafilter}
     AND col1 IN ${list}
 ;
+set mapred.job.name=my-job;
+set hivevar:my-var = a-b;

@@ -216,15 +216,9 @@ flink_dialect.add(
         Ref("SingleIdentifierGrammar"),
         TypedParser("word", WordSegment, type="naked_identifier"),
     ),
-    FlinkPropertyNamePartSegment=Sequence(
+    FlinkPropertyNamePartSegment=OneOf(
+        Ref("HyphenatedPropertyNameSegment"),
         Ref("FlinkPropertyWordSegment"),
-        AnyNumberOf(
-            Sequence(
-                Ref("MinusSegment"),
-                Ref("FlinkPropertyWordSegment"),
-                allow_gaps=False,
-            ),
-        ),
     ),
     FlinkPropertyNameSegment=OneOf(
         Delimited(
@@ -1715,6 +1709,27 @@ class DropFunctionStatementSegment(ansi.DropFunctionStatementSegment):
         "FUNCTION",
         Ref("IfExistsGrammar", optional=True),
         Ref("FunctionNameSegment"),
+    )
+
+
+class HyphenatedPropertyNameSegment(BaseSegment):
+    """A hyphenated part of a property name or value, e.g. `local-time-zone`.
+
+    The hyphen is part of the name rather than a minus sign.
+    """
+
+    type = "hyphenated_property_name"
+
+    match_grammar = Sequence(
+        Ref("FlinkPropertyWordSegment"),
+        AnyNumberOf(
+            Sequence(
+                Ref("MinusSegment"),
+                Ref("FlinkPropertyWordSegment"),
+                allow_gaps=False,
+            ),
+            min_times=1,
+        ),
     )
 
 

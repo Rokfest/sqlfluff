@@ -3,7 +3,7 @@
 # computed by SQLFluff when running the tests. Please run
 # `python test/generate_parse_fixture_yml.py`  to generate them after adding or
 # altering SQL files.
-_hash: 3a6f40ce338ac2d0946bf1204bb9cbc3f2008d55557c5c015d884bce4db1e82b
+_hash: 38a7f3c90d73cd628729513ca9b47bf92baa7ef5d7990ad3b732d4108577f736
 file:
 - statement:
     set_statement:
@@ -18,9 +18,10 @@ file:
     - keyword: SET
     - naked_identifier: execution
     - dot: .
-    - naked_identifier: runtime
-    - binary_operator: '-'
-    - naked_identifier: mode
+    - hyphenated_property_name:
+      - naked_identifier: runtime
+      - binary_operator: '-'
+      - naked_identifier: mode
     - comparison_operator:
         raw_comparison_operator: '='
     - naked_identifier: streaming
@@ -46,4 +47,32 @@ file:
     - comparison_operator:
         raw_comparison_operator: '='
     - naked_identifier: EXACTLY_ONCE
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - naked_identifier: table
+    - dot: .
+    - hyphenated_property_name:
+      - naked_identifier: local
+      - binary_operator: '-'
+      - naked_identifier: time
+      - binary_operator: '-'
+      - naked_identifier: zone
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - naked_identifier: UTC
+- statement_terminator: ;
+- statement:
+    set_statement:
+    - keyword: SET
+    - naked_identifier: pipeline
+    - dot: .
+    - naked_identifier: name
+    - comparison_operator:
+        raw_comparison_operator: '='
+    - hyphenated_property_name:
+      - naked_identifier: my
+      - binary_operator: '-'
+      - naked_identifier: job
 - statement_terminator: ;
