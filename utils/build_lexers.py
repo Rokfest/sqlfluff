@@ -204,7 +204,7 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         "escaped_single_quote": "|input| input.starts_with(['E', 'e'])",
         "meta_command": r"|input| input.starts_with(['\\'])",
         "meta_command_query_buffer": r"|input| input.starts_with(['\\'])",
-        "prompt_command": """|input| input.starts_with("PROMPT")""",
+        "prompt_command": "|input| input.starts_with(['P', 'p'])",
     }
 
     trim_start: Optional[str] = lexer_matcher.segment_kwargs.get("trim_start")
@@ -255,7 +255,7 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         template = f'"{template}"'
         fallback = ""
         is_match_valid = ""
-    elif lexer_class == "RegexLexer":
+    elif lexer_class in ("RegexLexer", "StatementStartLexer"):
         rust_fn = "regex_subdivider" if is_subdivide else "regex_lexer"
         template = f'r#"{lexer_matcher.template}"#'
         if template == r'r#"\[{2}([^[\\]|\\.)*\]{2}"#':
@@ -316,12 +316,28 @@ def _as_rust_lexer_matcher(lexer_matcher: LexerType, dialect: str, is_subdivide=
         kwarg_type: {kwarg_type},
     }}"""
 
+    statement_start = ""
+    if lexer_class == "StatementStartLexer":
+        fields = []
+        for field in (
+            "sql_starters",
+            "block_starters",
+            "block_objects",
+            "object_modifiers",
+        ):
+            words = ", ".join(map(_rust_str, sorted(getattr(lexer_matcher, field))))
+            fields.append(f"{field}: &[{words}]")
+        statement_start = (
+            ".at_statement_start(&sqlfluffrs_types::matcher::StatementStartRules"
+            f" {{ {', '.join(fields)} }})"
+        )
+
     return f"""
     LexMatcher::{rust_fn}(
         "{lexer_matcher.name}",
         {template},{token_fn},{fallback}{is_match_valid}
         {config},
-    )"""
+    ){statement_start}"""
 
 
 def generate_extract_nested_block_comments(dialect: str):

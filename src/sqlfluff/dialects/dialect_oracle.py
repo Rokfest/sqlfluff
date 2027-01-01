@@ -33,6 +33,7 @@ from sqlfluff.core.parser import (
     RegexParser,
     SegmentGenerator,
     Sequence,
+    StatementStartLexer,
     StringLexer,
     StringParser,
     SymbolSegment,
@@ -130,6 +131,39 @@ oracle_dialect.sets("using_index_keywords").update(
 )
 
 
+# First words of the statements which the server runs (as opposed to SQL*Plus
+# commands, which end with their line).
+ORACLE_SQL_STARTERS = frozenset(
+    {
+        "ALTER",
+        "ANALYZE",
+        "ASSOCIATE",
+        "AUDIT",
+        "CALL",
+        "COMMENT",
+        "COMMIT",
+        "DELETE",
+        "DISASSOCIATE",
+        "DROP",
+        "EXPLAIN",
+        "FLASHBACK",
+        "GRANT",
+        "INSERT",
+        "LOCK",
+        "MERGE",
+        "NOAUDIT",
+        "PURGE",
+        "RENAME",
+        "REVOKE",
+        "ROLLBACK",
+        "SAVEPOINT",
+        "SELECT",
+        "TRUNCATE",
+        "UPDATE",
+        "(",
+    }
+)
+
 oracle_dialect.patch_lexer_matchers(
     [
         RegexLexer("word", r"[\p{L}][\p{L}\p{N}_$#]*", WordSegment),
@@ -172,27 +206,26 @@ oracle_dialect.insert_lexer_matchers(
             CodeSegment,
             segment_kwargs={"quoted_value": (r"(?s)[nN]?[qQ]'.(.*).'", 1)},
         ),
-        RegexLexer(
-            "prompt_command",
-            r"PROMPT([^(\r\n)])*((?=\n)|(?=\r\n))?",
-            CommentSegment,
-        ),
-        RegexLexer(
-            "accept_command",
-            (
-                r"[aA][cC][cC](?:[eE][pP][tT])?"
-                r"[^\S\r\n]+(?:'(?:[^']|'')*'|[^;(\r\n)])*((?=\n)|(?=\r\n)|$)"
-            ),
-            CommentSegment,
-        ),
-        RegexLexer(
-            "remark_command",
-            (
-                r"[rR][eE][mM](?:[aA][rR][kK])?"
-                r"(?:[^\S\r\n]+"
-                r"(?:'(?:[^']|'')*'|[^;(\r\n)])*)?((?=\n)|(?=\r\n)|$)"
-            ),
-            CommentSegment,
+        # SQL*Plus commands taking the rest of their line as free text.
+        *(
+            StatementStartLexer(
+                name,
+                template,
+                CommentSegment,
+                sql_starters=ORACLE_SQL_STARTERS,
+                block_starters=frozenset({"BEGIN", "DECLARE", "<"}),
+                block_objects=frozenset(
+                    {"FUNCTION", "PACKAGE", "PROCEDURE", "TRIGGER", "TYPE"}
+                ),
+                object_modifiers=frozenset(
+                    {"EDITIONABLE", "NONEDITIONABLE", "OR", "REPLACE"}
+                ),
+            )
+            for name, template in (
+                ("prompt_command", r"(?i)PROMPT(?![\p{L}\p{N}_$#])[^\r\n]*"),
+                ("accept_command", r"(?i)ACC(?:EPT)?[^\S\r\n]+[^\r\n]*"),
+                ("remark_command", r"(?i)REM(?:ARK)?(?![\p{L}\p{N}_$#])[^\r\n]*"),
+            )
         ),
         StringLexer("at_sign", "@", CodeSegment),
     ],

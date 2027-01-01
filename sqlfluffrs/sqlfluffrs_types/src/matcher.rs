@@ -127,6 +127,16 @@ impl<'a> LexedElement<'a> {
     }
 }
 
+/// The statements of a dialect, for matchers which only match where a new
+/// statement could start. See `StatementStartLexer` in the Python lexer.
+#[derive(Debug, PartialEq, Eq)]
+pub struct StatementStartRules {
+    pub sql_starters: &'static [&'static str],
+    pub block_starters: &'static [&'static str],
+    pub block_objects: &'static [&'static str],
+    pub object_modifiers: &'static [&'static str],
+}
+
 #[derive(Debug, Clone)]
 pub struct LexMatcher {
     // pub dialect: Dialect,
@@ -144,6 +154,8 @@ pub struct LexMatcher {
     pub escape_replacements: Option<Arc<Vec<(String, String)>>>,
     pub casefold: CaseFold,
     pub kwarg_type: Option<String>,
+    /// Set if this only matches where a new statement could start.
+    pub statement_start: Option<&'static StatementStartRules>,
 }
 
 /// Grouped optional parameters shared by [`LexMatcher::string_lexer`],
@@ -187,7 +199,15 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            statement_start: None,
         }
+    }
+
+    /// Only match where a new statement could start.
+    #[must_use]
+    pub fn at_statement_start(mut self, rules: &'static StatementStartRules) -> Self {
+        self.statement_start = Some(rules);
+        self
     }
 
     fn base_regex_lexer(
@@ -229,6 +249,7 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            statement_start: None,
         }
     }
 
@@ -289,6 +310,7 @@ impl LexMatcher {
             escape_replacements: config.escape_replacements,
             casefold: config.casefold,
             kwarg_type: config.kwarg_type,
+            statement_start: None,
         }
     }
 

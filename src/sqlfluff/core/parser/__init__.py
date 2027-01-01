@@ -18,6 +18,7 @@ from sqlfluff.core.parser.lexer import (
     LexerType,
     PyLexer,
     RegexLexer,
+    StatementStartLexer,
     StringLexer,
     get_lexer_class,
 )
@@ -110,6 +111,7 @@ __all__ = (
     "LexerType",
     "StringLexer",
     "RegexLexer",
+    "StatementStartLexer",
     "Parser",
     "Matchable",
     "ParseMode",
