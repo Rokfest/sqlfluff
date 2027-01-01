@@ -224,6 +224,8 @@ def test_sqlplus_command_at_statement_start(before: str, command: str) -> None:
         "WITH a AS (SELECT 1 FROM dual)\nSELECT\nrem FROM a;",
         "(\nSELECT\nrem FROM t);",
         "prompt_log.write(1);",
+        # An unlexable character is code too, so `rem` doesn't start its line.
+        "\u00a7 rem x",
         "WITH FUNCTION f RETURN NUMBER IS\n"
         "    x NUMBER;\n"
         "    rem NUMBER;\n"
