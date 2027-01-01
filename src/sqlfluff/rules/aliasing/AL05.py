@@ -459,9 +459,12 @@ class Rule_AL05(BaseRule):
                         ]
                         if len(ref_segments) == 1:
                             self._resolve_and_mark_reference(query, ref_segments[0])
-                    # In `alias.column.field`, the alias is the first part, which
-                    # the TABLE-level parts above don't include.
-                    if allow_struct_field_access and r.is_type("column_reference"):
+                    # In `alias.column.field` (or `alias.column.*`), the alias is
+                    # the first part, which the TABLE-level parts above don't
+                    # include.
+                    if allow_struct_field_access and r.is_type(
+                        "column_reference", "wildcard_identifier"
+                    ):
                         parts = list(iter_raw_references(r, query.dialect.name))
                         if len(parts) >= 3:
                             self._resolve_and_mark_reference(
