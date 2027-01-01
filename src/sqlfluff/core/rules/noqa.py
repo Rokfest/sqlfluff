@@ -12,10 +12,17 @@ from sqlfluff.core.errors import (
     SQLUnusedNoQaWarning,
     _ArenaAnchor,
 )
-from sqlfluff.core.parser import BaseSegment, PositionMarker, RawSegment, RegexLexer
+from sqlfluff.core.parser import (
+    BaseSegment,
+    Lexer,
+    PositionMarker,
+    RawSegment,
+    RegexLexer,
+)
 from sqlfluff.core.parser.segments import TemplateSegment
 
 if TYPE_CHECKING:  # pragma: no cover
+    from sqlfluff.core.config import FluffConfig
     from sqlfluff.core.templaters import TemplatedFile
 
 # Instantiate the linter logger
@@ -398,6 +405,55 @@ class IgnoreMask:
         if inline_comment_regex is None:
             return cls([]), []
         return cls.from_source(source, inline_comment_regex, reference_map)
+
+    @classmethod
+    def from_unrendered(
+        cls,
+        templated_file: "TemplatedFile",
+        config: "FluffConfig",
+        reference_map: dict[str, set[str]],
+    ) -> tuple["IgnoreMask", list[SQLBaseError]]:
+        """Parse noqa directives from blocks which don't render.
+
+        These lines have no comment segments, so lex them here to find the
+        comments the dialect would. The mask is only for violations on lines
+        like these, so a range directive in a block which doesn't render can't
+        affect the rendered code.
+        """
+        source = templated_file.source_str
+        # Blank everything else, which keeps the positions of what's left.
+        chars = [c if c == "\n" else " " for c in source]
+        spans = [
+            (start, start + len(line))
+            for _, start, line in templated_file.unrendered_lines()
+        ]
+        for rfs in templated_file.raw_sliced:
+            # Template tags and comments aren't SQL.
+            if rfs.slice_type != "literal":
+                continue
+            for start, stop in spans:
+                lo = max(start, rfs.source_idx)
+                hi = min(stop, rfs.end_source_idx())
+                if lo < hi:
+                    chars[lo:hi] = source[lo:hi]
+        masked = "".join(chars)
+        if "noqa" not in masked:
+            return cls([]), []
+
+        ignore_buff: list[NoQaDirective] = []
+        violations: list[SQLBaseError] = []
+        segments, _ = Lexer(config=config).lex(masked)
+        for segment in segments:
+            if not segment.is_type("inline_comment", "block_comment"):
+                continue
+            ignore_entry = cls._extract_ignore_from_comment(
+                cast(RawSegment, segment), reference_map
+            )
+            if isinstance(ignore_entry, SQLParseError):
+                violations.append(ignore_entry)
+            elif ignore_entry:
+                ignore_buff.append(ignore_entry)
+        return cls(ignore_buff), violations
 
     # ### Application methods.
 
