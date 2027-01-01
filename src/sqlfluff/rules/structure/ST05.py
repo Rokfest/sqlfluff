@@ -513,17 +513,22 @@ def _iter_external_qualifiers(
             # A bare `*` only reads the tables of its own FROM clause.
             if ref.is_type("wildcard_identifier"):
                 continue
-            # A bare name in ORDER BY can be the alias of a select target.
-            if (
-                path[-1].is_type("orderby_clause")
-                and infos[-1]
-                and _normalize_name(ref.raw)
-                in {
-                    _normalize_name(a.alias_identifier_name)
-                    for a in infos[-1].col_aliases
-                }
-            ):
-                continue
+            # Only the ORDER BY of a query itself can name its output columns,
+            # not the ORDER BY of a window or WITHIN GROUP.
+            if path[-1].is_type("orderby_clause"):
+                # A set expression's ORDER BY can't name anything else.
+                if path[-2].is_type("set_expression"):
+                    continue
+                if (
+                    path[-2].is_type("select_statement")
+                    and infos[-1]
+                    and _normalize_name(ref.raw)
+                    in {
+                        _normalize_name(a.alias_identifier_name)
+                        for a in infos[-1].col_aliases
+                    }
+                ):
+                    continue
             yield None
             continue
         declared = {
