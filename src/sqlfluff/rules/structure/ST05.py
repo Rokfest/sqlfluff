@@ -33,7 +33,7 @@ from sqlfluff.dialects.dialect_ansi import (
     TableReferenceSegment,
     WithCompoundStatementSegment,
 )
-from sqlfluff.utils.analysis.query import Query, Selectable
+from sqlfluff.utils.analysis.query import SELECTABLE_TYPES, Query, Selectable
 from sqlfluff.utils.analysis.select import get_select_statement_info
 from sqlfluff.utils.functional import FunctionalContext, Segments
 from sqlfluff.utils.functional.segment_predicates import (
@@ -54,6 +54,7 @@ class _NestedSubQuerySummary(NamedTuple):
     selectable: Selectable
     table_alias: AliasInfo
     select_source_names: set[str]
+    is_unclear: bool
 
 
 class Rule_ST05(BaseRule):
@@ -96,6 +97,11 @@ class Rule_ST05(BaseRule):
 
     A subquery whose alias is also the name of a table used elsewhere in the
     statement is reported but not fixed: the CTE would hide that table.
+
+    A subquery which names an outer table in a column reference is neither
+    reported nor fixed: a CTE can't see that table. An ``APPLY`` or ``LATERAL``
+    subquery with a column which may belong to an outer table, such as an
+    unqualified one, is reported but not fixed.
 
     """
 
@@ -182,6 +188,7 @@ class Rule_ST05(BaseRule):
         # If there are offending elements calculate fixes
         clone_map = SegmentCloneMap(segment[0])
         results = self._lint_query(
+            outer_names=_enclosing_dml_names(context.parent_stack),
             dialect=context.dialect,
             query=query,
             ctes=ctes,
@@ -242,7 +249,7 @@ class Rule_ST05(BaseRule):
         return [lint_result[0] for lint_result in results_list]
 
     def _nested_subqueries(
-        self, query: Query, dialect: Dialect
+        self, query: Query, dialect: Dialect, outer_names: set[str]
     ) -> Iterator[_NestedSubQuerySummary]:
         parent_types = self._config_mapping[self.forbid_subquery_in]
         for i, q in enumerate([query] + list(query.ctes.values())):
@@ -285,12 +292,35 @@ class Rule_ST05(BaseRule):
                         for selectable_ in query.selectables
                     ):
                         continue
+
+                    visible_names = outer_names | {
+                        _normalize_name(name) for name in select_source_names
+                    }
+                    # The subquery itself: a bracketed join around it isn't
+                    # part of it. `Query.from_root` found this same segment.
+                    subquery = next(
+                        table_alias.from_expression_element.recursive_crawl(
+                            *SELECTABLE_TYPES, "merge_statement"
+                        )
+                    )
+                    qualifiers = list(_iter_external_qualifiers(subquery, dialect))
+                    if any(name in visible_names for name in qualifiers):
+                        continue
+                    # Only an APPLY or LATERAL subquery can use the columns of the
+                    # tables beside it, so there a column with no known table is unclear.
+                    is_unclear = bool(qualifiers) and _is_lateral(
+                        [step.segment for step in path_to]
+                        + [table_alias.from_expression_element]
+                        + list(table_alias.from_expression_element.segments)
+                    )
                     yield _NestedSubQuerySummary(
-                        q, selectable, table_alias, select_source_names
+                        q, selectable, table_alias, select_source_names, is_unclear
                     )
                     # Recursively find nested queries in CTEs
-                    if i > 0:
-                        yield from self._nested_subqueries(query, dialect)
+                    if i > 0 and not is_unclear:
+                        yield from self._nested_subqueries(
+                            query, dialect, visible_names
+                        )
 
     def _lint_query(
         self,
@@ -300,17 +330,18 @@ class Rule_ST05(BaseRule):
         case_preference: str,
         clone_map,
         statement: BaseSegment,
+        outer_names: set[str],
     ) -> Iterator[tuple[LintResult, BaseSegment, str, BaseSegment, bool]]:
         """Given the root query, compute lint warnings."""
         nsq: _NestedSubQuerySummary
         table_names: Optional[Counter[str]] = None
-        for nsq in self._nested_subqueries(query, dialect):
+        for nsq in self._nested_subqueries(query, dialect, outer_names):
             alias_name, _ = ctes.create_cte_alias(nsq.table_alias)
             # 'anchor' is the TableExpressionSegment we fix/replace w/CTE name.
             anchor = nsq.table_alias.from_expression_element.segments[0]
             # If we have duplicate CTE names just don't fix anything
             # Return the lint warnings anyway
-            is_fixable = alias_name not in ctes.list_used_names()
+            is_fixable = alias_name not in ctes.list_used_names() and not nsq.is_unclear
             # A column list like `s(x, w)` names the columns, which the CTE would lose.
             alias_expression = nsq.table_alias.alias_expression
             if alias_expression and next(
@@ -415,6 +446,95 @@ def _is_correlated_subquery(
                 if tr.part in select_source_names:
                     return True
     return False
+
+
+def _normalize_name(name: str) -> str:
+    """Compare names without quotes or case."""
+    return name.strip('[]"`').upper()
+
+
+def _enclosing_dml_names(parent_stack: tuple[BaseSegment, ...]) -> set[str]:
+    """Get the table names and aliases of the DML statements around a query."""
+    names: set[str] = set()
+    for parent in parent_stack:
+        if not parent.is_type(
+            "insert_statement",
+            "update_statement",
+            "delete_statement",
+            "merge_statement",
+        ):
+            continue
+        for ref in parent.recursive_crawl("table_reference"):
+            names.add(_normalize_name(ref.raw.split(".")[-1]))
+        for alias in parent.recursive_crawl("alias_expression"):
+            for identifier in alias.get_children(
+                "naked_identifier", "quoted_identifier"
+            ):
+                names.add(_normalize_name(identifier.raw))
+    return names
+
+
+def _is_lateral(segments: list[BaseSegment]) -> bool:
+    """Whether any of these segments is an APPLY or a LATERAL."""
+    return any(
+        keyword.raw_upper in ("APPLY", "LATERAL")
+        for segment in segments
+        for keyword in segment.get_children("keyword")
+    )
+
+
+def _iter_external_qualifiers(
+    subquery: BaseSegment, dialect: Dialect
+) -> Iterator[Optional[str]]:
+    """Find the column references which may name something outside a subquery.
+
+    Yields the table name of each reference whose table isn't declared by a
+    select between it and the subquery, and None for each unqualified column.
+    """
+    for ref in subquery.recursive_crawl(
+        "column_reference", "wildcard_identifier", "table_reference"
+    ):
+        # T-SQL's `FROM t.doc.nodes('/a')` uses the column `t.doc`.
+        if ref.is_type("table_reference") and not ref.get_child("datatype_method"):
+            continue
+        path = [step.segment for step in subquery.path_to(ref)]
+        infos = [
+            get_select_statement_info(segment, dialect, early_exit=False)
+            for segment in path
+            if segment.is_type("select_statement")
+        ]
+        qualifiers = [
+            _normalize_name(part.part)
+            for part in extract_possible_references(
+                ref, level=ObjectReferenceLevel.TABLE, dialect_name=dialect.name
+            )
+        ]
+        if not qualifiers:
+            # A bare `*` only reads the tables of its own FROM clause.
+            if ref.is_type("wildcard_identifier"):
+                continue
+            # A bare name in ORDER BY can be the alias of a select target.
+            if (
+                path[-1].is_type("orderby_clause")
+                and infos[-1]
+                and _normalize_name(ref.raw)
+                in {
+                    _normalize_name(a.alias_identifier_name)
+                    for a in infos[-1].col_aliases
+                }
+            ):
+                continue
+            yield None
+            continue
+        declared = {
+            _normalize_name(name)
+            for info in infos
+            if info
+            for name in [a.ref_str for a in info.table_aliases]
+            + [a.raw for a in info.standalone_aliases]
+        }
+        if not declared.intersection(qualifiers):
+            yield from qualifiers
 
 
 class _CTEBuilder:
