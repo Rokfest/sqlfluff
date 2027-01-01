@@ -308,3 +308,68 @@ test_fail_where_followed_by_limit:
     FROM foo
     INNER JOIN bar ON foo.x = bar.y
     LIMIT 1
+
+test_fail_multiline_where:
+  fail_str: |
+    SELECT a.x
+    FROM a
+    JOIN b
+    WHERE
+        a.id = b.id
+        AND a.y = 1
+  fix_str: |
+    SELECT a.x
+    FROM a
+    JOIN b ON a.id = b.id
+    WHERE
+        a.y = 1
+
+test_fail_multiline_where_followed_by_group_by:
+  fail_str: |
+    SELECT a.x
+    FROM a
+    JOIN b
+    WHERE
+        a.y = 1
+        AND a.id = b.id
+    GROUP BY a.x
+  fix_str: |
+    SELECT a.x
+    FROM a
+    JOIN b ON a.id = b.id
+    WHERE
+        a.y = 1
+    GROUP BY a.x
+
+test_fail_comment_in_where_without_fix:
+  fail_str: |
+    SELECT a.x
+    FROM a
+    JOIN b
+    WHERE
+        a.id = b.id -- join key
+        AND a.y = 1
+
+test_fail_comment_before_condition_without_fix:
+  # Removing the whole WHERE clause would lose the comment.
+  fail_str: |
+    SELECT a.x
+    FROM a
+    JOIN b
+    WHERE -- join key
+        a.id = b.id
+
+test_fail_comment_before_where_clause:
+  # The newline which ends the comment stays, so the semicolon isn't commented.
+  fail_str: |
+    SELECT a.x
+    FROM a
+    JOIN b
+    -- join key
+    WHERE a.id = b.id;
+  fix_str: |
+    SELECT a.x
+    FROM a
+    JOIN b ON a.id = b.id
+    -- join key
+    ;
