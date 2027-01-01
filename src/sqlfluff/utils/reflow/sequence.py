@@ -8,7 +8,7 @@ from itertools import chain, islice
 from typing import Literal, Optional, Union, cast
 
 from sqlfluff.core.config import FluffConfig
-from sqlfluff.core.parser import BaseSegment, RawSegment
+from sqlfluff.core.parser import BaseSegment, Indent, RawSegment
 from sqlfluff.core.rules import LintFix, LintResult
 from sqlfluff.utils.reflow.config import ReflowConfig
 from sqlfluff.utils.reflow.depthmap import DepthMap
@@ -34,6 +34,34 @@ from sqlfluff.utils.reflow.reindent import (
 reflow_logger = logging.getLogger("sqlfluff.rules.reflow")
 
 _POINT_TYPES = frozenset(("whitespace", "newline", "indent"))
+# What may wrap a `VALUES` which is a `FROM` or `JOIN` target. Which of these
+# owns the brackets depends on the dialect and on whether there's an alias.
+_TABLE_WRAPPER_TYPES = frozenset(
+    ("bracketed", "table_expression", "from_expression_element", "from_expression")
+)
+
+
+def _is_bracketed_values_indent(segment: RawSegment, depth_map: DepthMap) -> bool:
+    """Whether this is the indent of a bracketed `VALUES` used as a table.
+
+    In `FROM (VALUES ...)` the brackets already indent the contents, so the
+    indent and dedent of the `values_clause` would indent the rows twice.
+    Reflow leaves them out. Indents from template blocks are kept.
+    """
+    if cast(Indent, segment).block_uuid:
+        return False
+    depth_info = depth_map.depth_info.get(segment.uuid) or depth_map.get_depth_info(
+        segment
+    )
+    stack = depth_info.stack_class_types
+    if "values_clause" not in stack[-1]:
+        return False
+    wrappers: set[str] = set()
+    for class_types in reversed(stack[:-1]):
+        if _TABLE_WRAPPER_TYPES.isdisjoint(class_types):
+            break
+        wrappers.update(_TABLE_WRAPPER_TYPES.intersection(class_types))
+    return {"bracketed", "from_expression_element"} <= wrappers
 
 
 # Tree-scoped cache of what `ReflowSequence.from_root()` built for each live
@@ -209,6 +237,10 @@ class ReflowSequence:
                 and (get_consumed_whitespace(seg) or "").isspace()
             ):
                 # Add to the buffer and move on.
+                if "indent" in seg_types and _is_bracketed_values_indent(
+                    seg, depth_map
+                ):
+                    continue
                 append_seg(seg)
                 continue
             elif elem_buff or seg_buff:
