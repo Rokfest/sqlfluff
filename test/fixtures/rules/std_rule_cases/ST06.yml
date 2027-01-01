@@ -1355,3 +1355,190 @@ test_pass_row_value_global_not_in_subquery_clickhouse:
   pass_str: |
     SELECT id FROM a
     WHERE (id, x) GLOBAL NOT IN (SELECT max(w), x FROM b GROUP BY x);
+
+test_pass_copy_to_postgres:
+  configs:
+    core:
+      dialect: postgres
+  pass_str: |
+    COPY (SELECT upper(a) AS u, b FROM t) TO '/tmp/x.csv';
+
+test_pass_copy_to_greenplum:
+  configs:
+    core:
+      dialect: greenplum
+  pass_str: |
+    COPY (SELECT upper(a) AS u, b FROM t) TO '/tmp/x.csv';
+
+test_pass_copy_to_duckdb:
+  configs:
+    core:
+      dialect: duckdb
+  pass_str: |
+    COPY (SELECT upper(a) AS u, b FROM t) TO 'x.parquet';
+
+test_pass_copy_to_materialize:
+  configs:
+    core:
+      dialect: materialize
+  pass_str: |
+    COPY (SELECT upper(a) AS u, b FROM t) TO STDOUT;
+
+test_pass_export_data_bigquery:
+  configs:
+    core:
+      dialect: bigquery
+  pass_str: |
+    EXPORT DATA OPTIONS(uri='gs://b/*.csv', format='CSV')
+    AS SELECT upper(a) AS u, b FROM t;
+
+test_pass_export_exasol:
+  configs:
+    core:
+      dialect: exasol
+  pass_str: |
+    EXPORT (SELECT upper(a) AS u, b FROM t)
+    INTO LOCAL CSV FILE 'x.csv';
+
+test_pass_unload_athena:
+  configs:
+    core:
+      dialect: athena
+  pass_str: |
+    UNLOAD (SELECT upper(a) AS u, b FROM t)
+    TO 's3://b/p';
+
+test_pass_copy_into_location_snowflake:
+  configs:
+    core:
+      dialect: snowflake
+  pass_str: |
+    COPY INTO 's3://b/p'
+    FROM (SELECT upper(a) AS u, b FROM t);
+
+test_pass_insert_overwrite_directory_sparksql:
+  configs:
+    core:
+      dialect: sparksql
+  pass_str: |
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT upper(a) AS u, b FROM t;
+
+test_pass_insert_overwrite_directory_hive_format_sparksql:
+  configs:
+    core:
+      dialect: sparksql
+  pass_str: |
+    INSERT OVERWRITE DIRECTORY '/x' STORED AS orc
+    SELECT upper(a) AS u, b FROM t;
+
+test_pass_insert_overwrite_directory_databricks:
+  configs:
+    core:
+      dialect: databricks
+  pass_str: |
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT upper(a) AS u, b FROM t;
+
+test_pass_insert_overwrite_directory_hive:
+  configs:
+    core:
+      dialect: hive
+  pass_str: |
+    INSERT OVERWRITE DIRECTORY '/x'
+    SELECT upper(a) AS u, b FROM t;
+
+test_pass_from_insert_overwrite_directory_hive:
+  configs:
+    core:
+      dialect: hive
+  pass_str: |
+    FROM t
+    INSERT OVERWRITE DIRECTORY '/x'
+    SELECT upper(a) AS u, b;
+
+test_pass_from_insert_wildcard_source_hive:
+  configs:
+    core:
+      dialect: hive
+  pass_str: |
+    FROM (SELECT upper(a) AS u, b FROM t) AS s
+    INSERT OVERWRITE DIRECTORY '/x'
+    SELECT *;
+
+test_pass_from_insert_into_table_sparksql:
+  configs:
+    core:
+      dialect: sparksql
+  pass_str: |
+    FROM t
+    INSERT INTO TABLE y
+    SELECT upper(a) AS u, b;
+
+test_pass_export_data_wildcard_cte_bigquery:
+  configs:
+    core:
+      dialect: bigquery
+  pass_str: |
+    EXPORT DATA OPTIONS(uri='gs://b/*.csv', format='CSV')
+    AS WITH c AS (SELECT upper(a) AS u, b FROM t)
+    SELECT * FROM c;
+
+test_fail_export_cte_and_subquery_still_reordered:
+  configs:
+    core:
+      dialect: postgres
+  fail_str: |
+    COPY (
+        WITH c AS (SELECT max(d) AS m, x FROM w)
+        SELECT upper(a) AS u, b FROM c
+        WHERE b IN (SELECT x FROM (SELECT max(d) AS m, x FROM w) AS s)
+    ) TO STDOUT;
+  fix_str: |
+    COPY (
+        WITH c AS (SELECT x, max(d) AS m FROM w)
+        SELECT upper(a) AS u, b FROM c
+        WHERE b IN (SELECT x FROM (SELECT x, max(d) AS m FROM w) AS s)
+    ) TO STDOUT;
+
+test_fail_from_insert_source_subquery_still_reordered:
+  configs:
+    core:
+      dialect: hive
+  fail_str: |
+    FROM (SELECT max(d) AS m, x FROM w) AS s
+    INSERT OVERWRITE DIRECTORY '/x'
+    SELECT upper(x) AS u, m;
+  fix_str: |
+    FROM (SELECT x, max(d) AS m FROM w) AS s
+    INSERT OVERWRITE DIRECTORY '/x'
+    SELECT upper(x) AS u, m;
+
+test_pass_create_external_table_as_select_tsql:
+  configs:
+    core:
+      dialect: tsql
+  pass_str: |
+    CREATE EXTERNAL TABLE x WITH (LOCATION='/p', DATA_SOURCE=d, FILE_FORMAT=f)
+    AS SELECT upper(a) AS u, b FROM t;
+
+test_pass_create_external_table_as_select_redshift:
+  configs:
+    core:
+      dialect: redshift
+  pass_str: |
+    CREATE EXTERNAL TABLE s.x STORED AS PARQUET LOCATION 's3://b'
+    AS SELECT upper(a) AS u, b FROM t;
+
+test_fail_with_insert_overwrite_directory_unpassed_cte_reordered:
+  configs:
+    core:
+      dialect: sparksql
+  fail_str: |
+    WITH c AS (SELECT max(d) AS m, x FROM w)
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT x, m FROM c;
+  fix_str: |
+    WITH c AS (SELECT x, max(d) AS m FROM w)
+    INSERT OVERWRITE DIRECTORY '/x' USING csv
+    SELECT x, m FROM c;
