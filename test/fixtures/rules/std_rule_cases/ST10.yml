@@ -284,3 +284,307 @@ test_fail_deterministic_functions_sqlite:
   configs:
     core:
       dialect: sqlite
+
+test_pass_random_comparisons_postgres:
+  pass_str: |
+    SELECT random_normal() = random_normal();
+    SELECT random_normal(0.0, 1.0) = random_normal(0.0, 1.0);
+    SELECT uuidv7() = uuidv7();
+    SELECT * FROM my_table WHERE random() = random();
+    SELECT random(1, 6) = random(1, 6);
+    SELECT gen_random_uuid() = gen_random_uuid();
+    SELECT uuidv4() <> uuidv4();
+  configs:
+    core:
+      dialect: postgres
+
+test_pass_random_comparisons_mysql:
+  pass_str: |
+    SELECT * FROM my_table WHERE RAND() = RAND();
+    SELECT RANDOM_BYTES(4) = RANDOM_BYTES(4);
+    SELECT floor(rand() * 10) = floor(rand() * 10);
+  configs:
+    core:
+      dialect: mysql
+
+test_pass_random_comparisons_mariadb:
+  pass_str: |
+    SELECT RAND() = RAND();
+    SELECT RANDOM_BYTES(4) = RANDOM_BYTES(4);
+    SELECT UUID_v4() = UUID_v4();
+  configs:
+    core:
+      dialect: mariadb
+
+test_pass_random_comparisons_athena:
+  pass_str: |
+    SELECT rand() = rand();
+    SELECT random(10) = random(10);
+    SELECT uuid() = uuid();
+  configs:
+    core:
+      dialect: athena
+
+test_pass_random_comparisons_bigquery:
+  pass_str: |
+    SELECT RAND() = RAND();
+    SELECT GENERATE_UUID() = GENERATE_UUID();
+  configs:
+    core:
+      dialect: bigquery
+
+test_pass_random_comparisons_databricks:
+  pass_str: |
+    SELECT randstr(10) = randstr(10);
+    SELECT uniform(10, 20) = uniform(10, 20);
+    SELECT rand() = rand();
+    SELECT random() = random();
+    SELECT randn() = randn();
+    SELECT uuid() = uuid();
+  configs:
+    core:
+      dialect: databricks
+
+test_pass_random_comparisons_db2:
+  pass_str: |
+    SELECT RAND() = RAND() FROM sysibm.sysdummy1;
+  configs:
+    core:
+      dialect: db2
+
+test_pass_random_comparisons_doris:
+  pass_str: |
+    SELECT uuid() = uuid();
+    SELECT random_bytes(7) = random_bytes(7);
+    SELECT rand() = rand();
+    SELECT random(1, 10) = random(1, 10);
+  configs:
+    core:
+      dialect: doris
+
+test_pass_random_comparisons_duckdb:
+  pass_str: |
+    SELECT uuidv7() = uuidv7();
+    SELECT random() = random();
+    SELECT gen_random_uuid() = gen_random_uuid();
+    SELECT uuid() = uuid();
+    SELECT uuidv4() = uuidv4();
+  configs:
+    core:
+      dialect: duckdb
+
+test_pass_random_comparisons_exasol:
+  pass_str: |
+    SELECT RAND() = RAND();
+    SELECT RANDOM(5, 20) = RANDOM(5, 20);
+  configs:
+    core:
+      dialect: exasol
+
+test_pass_random_comparisons_flink:
+  pass_str: |
+    SELECT RAND() = RAND();
+    SELECT RAND_INTEGER(10) = RAND_INTEGER(10);
+    SELECT UUID() = UUID();
+  configs:
+    core:
+      dialect: flink
+
+test_pass_random_comparisons_greenplum:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: greenplum
+
+test_pass_random_comparisons_hive:
+  pass_str: |
+    SELECT rand() = rand();
+  configs:
+    core:
+      dialect: hive
+
+test_pass_random_comparisons_oracle:
+  pass_str: |
+    SELECT * FROM t WHERE DBMS_RANDOM.VALUE = DBMS_RANDOM.VALUE;
+    SELECT * FROM t WHERE DBMS_RANDOM.VALUE(1, 10) = DBMS_RANDOM.VALUE(1, 10);
+    SELECT * FROM t WHERE DBMS_RANDOM.RANDOM = DBMS_RANDOM.RANDOM;
+    SELECT * FROM t WHERE DBMS_RANDOM.NORMAL = DBMS_RANDOM.NORMAL;
+    SELECT * FROM t WHERE DBMS_RANDOM.STRING('a', 5) = DBMS_RANDOM.STRING('a', 5);
+  configs:
+    core:
+      dialect: oracle
+
+test_pass_random_comparisons_redshift:
+  pass_str: |
+    SELECT random() = random();
+  configs:
+    core:
+      dialect: redshift
+
+test_pass_random_comparisons_snowflake:
+  pass_str: |
+    SELECT RANDOM() = RANDOM();
+    SELECT UUID_STRING() = UUID_STRING();
+    SELECT UNIFORM(1, 10, RANDOM()) = UNIFORM(1, 10, RANDOM());
+  configs:
+    core:
+      dialect: snowflake
+
+test_pass_random_comparisons_sparksql:
+  pass_str: |
+    SELECT randstr(10) = randstr(10);
+    SELECT uniform(10, 20) = uniform(10, 20);
+    SELECT rand() = rand();
+    SELECT random() = random();
+    SELECT randn() = randn();
+    SELECT uuid() = uuid();
+  configs:
+    core:
+      dialect: sparksql
+
+test_pass_random_comparisons_starrocks:
+  pass_str: |
+    SELECT uuid() = uuid();
+    SELECT uuid_numeric() = uuid_numeric();
+    SELECT rand() = rand();
+    SELECT random(3) = random(3);
+  configs:
+    core:
+      dialect: starrocks
+
+test_pass_random_comparisons_trino:
+  pass_str: |
+    SELECT rand() = rand();
+    SELECT random(1, 10) = random(1, 10);
+    SELECT uuid() = uuid();
+  configs:
+    core:
+      dialect: trino
+
+test_pass_random_comparisons_tsql:
+  pass_str: |
+    SELECT * FROM t WHERE RAND() = RAND();
+    SELECT * FROM t WHERE CRYPT_GEN_RANDOM(4) = CRYPT_GEN_RANDOM(4);
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_mysql_seeded_rand:
+  fail_str: |
+    SELECT RAND(5) = RAND(5);
+  configs:
+    core:
+      dialect: mysql
+
+test_fail_mariadb_seeded_rand:
+  fail_str: |
+    SELECT RAND(5) = RAND(5);
+  configs:
+    core:
+      dialect: mariadb
+
+test_fail_tsql_seeded_rand:
+  fail_str: |
+    SELECT * FROM t WHERE RAND(5) = RAND(5);
+  configs:
+    core:
+      dialect: tsql
+
+test_fail_snowflake_seeded_random:
+  fail_str: |
+    SELECT RANDOM(42) = RANDOM(42);
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_snowflake_named_uuid:
+  fail_str: |
+    SELECT UUID_STRING('fe971b24-9572-4005-b22f-351e9c09274d', 'foo') = UUID_STRING('fe971b24-9572-4005-b22f-351e9c09274d', 'foo');
+  configs:
+    core:
+      dialect: snowflake
+
+test_fail_sparksql_seeded_rand:
+  fail_str: |
+    SELECT rand(0) = rand(0);
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_doris_seeded_random:
+  fail_str: |
+    SELECT random(7) = random(7);
+  configs:
+    core:
+      dialect: doris
+
+test_fail_flink_seeded_rand_integer:
+  fail_str: |
+    SELECT RAND_INTEGER(1, 10) = RAND_INTEGER(1, 10);
+  configs:
+    core:
+      dialect: flink
+
+test_fail_impala_rand:
+  fail_str: |
+    SELECT rand() = rand();
+  configs:
+    core:
+      dialect: impala
+
+test_fail_clickhouse_rand:
+  fail_str: |
+    SELECT rand() = rand();
+  configs:
+    core:
+      dialect: clickhouse
+
+test_fail_deterministic_functions_postgres:
+  fail_str: |
+    SELECT * FROM a WHERE lower(a.email) = lower(a.email);
+  configs:
+    core:
+      dialect: postgres
+
+test_fail_deterministic_functions_mysql:
+  fail_str: |
+    SELECT * FROM a WHERE lower(a.email) = lower(a.email);
+  configs:
+    core:
+      dialect: mysql
+
+test_fail_deterministic_functions_oracle:
+  fail_str: |
+    SELECT * FROM a WHERE lower(a.email) = lower(a.email);
+  configs:
+    core:
+      dialect: oracle
+
+test_fail_databricks_seeded_randstr:
+  fail_str: |
+    SELECT randstr(10, 0) = randstr(10, 0);
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_databricks_seeded_uniform:
+  fail_str: |
+    SELECT uniform(10, 20, 0) = uniform(10, 20, 0);
+  configs:
+    core:
+      dialect: databricks
+
+test_fail_sparksql_seeded_randstr:
+  fail_str: |
+    SELECT randstr(10, 0) = randstr(10, 0);
+  configs:
+    core:
+      dialect: sparksql
+
+test_fail_sparksql_seeded_uniform:
+  fail_str: |
+    SELECT uniform(10, 20, 0) = uniform(10, 20, 0);
+  configs:
+    core:
+      dialect: sparksql
