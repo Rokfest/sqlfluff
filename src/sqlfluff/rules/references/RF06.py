@@ -326,6 +326,12 @@ class Rule_RF06(BaseRule):
             "cannot_be_type_keywords"
         ) and self._is_bare_type_or_function_name(context):
             return None
+        # Right after Oracle's `USING INDEX`, some words start a clause rather
+        # than name an index.
+        if identifier_contents.upper() in context.dialect.sets(
+            "using_index_keywords"
+        ) and self._starts_using_index_name(context):
+            return None
         # MySQL rejects an unquoted name that starts with `$` and has another
         # `$` in it, like `$$`, and deprecates a leading `$` in any other.
         if context.dialect.name == "mysql" and identifier_contents.startswith("$"):
@@ -442,6 +448,16 @@ class Rule_RF06(BaseRule):
                 element.raw, context.segment.get_start_point_marker()
             ).is_type("numeric_literal")
             for element in elements[:1]
+        )
+
+    @staticmethod
+    def _starts_using_index_name(context: RuleContext) -> bool:
+        """Whether the segment is the first word of a name after `USING INDEX`."""
+        parents = context.parent_stack
+        return (
+            len(parents) > 1
+            and parents[-2].is_type("using_index_clause")
+            and parents[-1].segments[0] is context.segment
         )
 
     @staticmethod
