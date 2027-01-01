@@ -87,3 +87,39 @@ def test_lt05_unrendered_disabled_noqa():
 def test_lt05_unrendered_fix_leaves_lines(sql):
     """Fixing doesn't change lines in a block which doesn't render."""
     assert _lint(sql, fix=True).fix_string()[0] == sql
+
+
+@pytest.mark.parametrize(
+    "line,reported",
+    [
+        # A later line of a block comment carries the directive.
+        (f"{LONG} /* x\nnoqa: LT05 */", [2]),
+        (f"/* x\nnoqa: LT05,{LONG} */", []),
+        # Neither a string nor a template comment is a SQL comment.
+        (f"{LONG} '/* noqa */'", [2]),
+        (f"{LONG} {{# -- noqa #}}", [2]),
+    ],
+)
+def test_lt05_unrendered_noqa_comments(line, reported):
+    """Comments are found in unrendered lines as the dialect lexes them."""
+    sql = f"{{% macro m() %}}\n{line}\n{{% endmacro %}}\nSELECT 1\n"
+    assert [v.line_no for v in _lint(sql).violations] == reported
+
+
+def test_lt05_partly_rendered_line_is_left_to_the_rule():
+    """A line which also has rendered code isn't measured as plain text."""
+    sql = (
+        "CREATE TABLE t (\n    a int\n{% for x in [] %}\n    x\n{% endfor %} "
+        f"COMMENT '{LONG}'\n)\n"
+    )
+    config = "[sqlfluff:rules:layout.long_lines]\nignore_comment_clauses = True\n"
+    assert _lint(sql, extra_config=config).violations == []
+
+
+def test_lt05_tag_line_in_macro_reported_once():
+    """A line with a tag which the rule already reports isn't reported twice."""
+    sql = (
+        f"{{% macro m() %}}\n    {{% if x %}} {LONG}\n    {{% endif %}}\n"
+        "{% endmacro %}\nSELECT 1\n"
+    )
+    assert [v.line_no for v in _lint(sql).violations] == [2]

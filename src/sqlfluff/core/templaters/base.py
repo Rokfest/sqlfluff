@@ -543,7 +543,8 @@ class TemplatedFile:
 
         For example the body of a macro, or of a loop which never runs. A
         line counts if the line break before it is inside the block, so the
-        opening line (which starts in rendered code) is not included.
+        opening line (which starts in rendered code) is not included. Nor is a
+        line with anything else on it which does render.
 
         Yields:
             The line number, the start position in the source and the text of
@@ -556,7 +557,7 @@ class TemplatedFile:
             if slice_length(tfs.templated_slice)
         )
         gap_start = 0
-        for start, stop in rendered + [(len(source), len(source))]:
+        for idx, (start, stop) in enumerate(rendered + [(len(source), len(source))]):
             # Only a gap with a line starting inside it is of interest.
             newline = source.find("\n", gap_start, max(gap_start, start - 1))
             if newline != -1:
@@ -576,11 +577,20 @@ class TemplatedFile:
                         line_end = source.find("\n", line_start)
                         if line_end == -1:
                             line_end = len(source)
-                        yield (
-                            self.get_line_pos_of_char_pos(line_start)[0],
-                            line_start,
-                            source[line_start:line_end],
-                        )
+                        # Only the last line of a gap can reach rendered code.
+                        shares_line = False
+                        for later_start, later_stop in rendered[idx:]:
+                            if later_start >= line_end:
+                                break
+                            if source[later_start : min(later_stop, line_end)].strip():
+                                shares_line = True
+                                break
+                        if not shares_line:
+                            yield (
+                                self.get_line_pos_of_char_pos(line_start)[0],
+                                line_start,
+                                source[line_start:line_end],
+                            )
                         newline = source.find("\n", line_end, start - 1)
             gap_start = max(gap_start, stop)
 

@@ -80,8 +80,9 @@ class Rule_LT05(BaseRule):
     ) -> list[SQLLintError]:
         """Report long lines inside multi-line blocks which don't render.
 
-        There's no parse tree for these lines, so they're measured as plain
-        text and never fixed. `ignore_comment_clauses` can't apply to them.
+        These lines are measured as plain text and never fixed, so
+        `ignore_comment_clauses`, which needs a parse tree, isn't applied. The
+        linter drops any line which another variant renders and can parse.
         """
         self.ignore_comment_lines: bool
         self.ignore_url_comment_lines: bool

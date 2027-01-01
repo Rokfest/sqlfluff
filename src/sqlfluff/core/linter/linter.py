@@ -2239,6 +2239,7 @@ class Linter:
 
             # Lint alternate variants (if they exist) so branch-specific violations from
             # templated code are surfaced in the final deduplicated result set.
+            linted_alternates: list[ParsedVariant] = []
             for idx, alternate_variant in enumerate(parsed.parsed_variants):
                 if (
                     alternate_variant is root_variant
@@ -2246,6 +2247,7 @@ class Linter:
                 ):
                     continue
                 linter_logger.info("lint_parsed - linting alt variant (%s)", idx)
+                linted_alternates.append(alternate_variant)
                 alt_unmat = cls._try_lint_fix_unmaterialized(
                     alternate_variant,
                     config=parsed.config,
@@ -2286,7 +2288,9 @@ class Linter:
                     )
 
             # Lines in blocks which the root variant doesn't render have no
-            # segments. Skip any line which some variant has already reported.
+            # segments. A line which another linted variant renders and can parse
+            # has been checked there, whether or not it was reported. A variant
+            # can also report a tag's line, so skip those already reported.
             reported = {(v.rule_code(), v.line_no) for v in violations}
             unrendered: list[SQLBaseError] = [
                 v
@@ -2296,11 +2300,25 @@ class Linter:
                 )
                 if (v.rule_code(), v.line_no) not in reported
             ]
+            for variant in linted_alternates:
+                if not unrendered:
+                    break
+                assert variant.tree
+                unchecked = {
+                    line_no
+                    for line_no, _, _ in variant.templated_file.unrendered_lines()
+                }
+                for segment in variant.tree.recursive_crawl("unparsable"):
+                    assert segment.pos_marker
+                    first_line = segment.pos_marker.source_position()[0]
+                    line_count = segment.pos_marker.source_str().count("\n") + 1
+                    unchecked.update(range(first_line, first_line + line_count))
+                unrendered = [v for v in unrendered if v.line_no in unchecked]
             # An ignore mask means that noqa is enabled.
             if unrendered and ignore_mask is not None:
                 block_mask, noqa_violations = IgnoreMask.from_unrendered(
                     root_variant.templated_file,
-                    parsed.config.get("dialect_obj"),
+                    parsed.config,
                     cls.allowed_rule_ref_map(
                         rule_pack.reference_map,
                         parsed.config.get("disable_noqa_except"),
