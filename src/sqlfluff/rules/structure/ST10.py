@@ -181,7 +181,8 @@ class Rule_ST10(BaseRule):
 
             function_name = segment.get_child("function_name")
             if function_name is None:
-                continue
+                # Should be unreachable with correctly parsed tree
+                continue  # pragma: no cover
             name = function_name.raw_normalized().upper()
             if name not in functions:
                 continue
